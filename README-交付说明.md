@@ -94,3 +94,23 @@ npm run build
 - 作品、证书和发票必须通过鉴权文件接口访问，不再公开映射 `/uploads/**`。
 - 对外部署前必须修改默认 JWT 密钥和测试账号密码。
 - 不应将本地日志、上传附件、`.idea`、`node_modules` 或 `target` 放入交付包。
+
+## 测试
+
+默认单元测试：
+
+```powershell
+cd backend
+mvn test
+```
+
+MySQL 核心链路集成测试需要显式启用，测试会创建并自动删除独立临时数据库：
+
+```powershell
+cd backend
+$env:RUN_MYSQL_INTEGRATION_TESTS = 'true'
+$env:TEST_DB_PASSWORD = '123456'
+mvn -q -Dtest=MySQLCoreFlowIntegrationTest test
+```
+
+完整说明见 `docs/测试运行说明.md`。
