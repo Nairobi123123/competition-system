@@ -38,6 +38,7 @@ CREATE TABLE comp_user (
   real_name   VARCHAR(32) NOT NULL COMMENT '真实姓名',
   college_id  BIGINT COMMENT '所属学院(教师/学生)',
   major       VARCHAR(64) COMMENT '专业(学生)',
+  grade       VARCHAR(8) COMMENT '年级(学生)，如2023',
   class_name  VARCHAR(64) COMMENT '班级',
   phone       VARCHAR(20),
   email       VARCHAR(64),
@@ -81,10 +82,29 @@ CREATE TABLE comp_edition (
   max_team_size   INT DEFAULT 3 COMMENT '队伍最大人数',
   is_team         TINYINT DEFAULT 1 COMMENT '1团队赛 0个人赛',
   review_expert_count INT DEFAULT 1 COMMENT '每支作品需要评审的专家人数',
+  cross_college_allowed TINYINT DEFAULT 0 COMMENT '是否允许跨学院组队',
+  max_competitions_per_student INT DEFAULT 0 COMMENT '每名学生同时参加赛事上限，0表示不限制',
   budget          DECIMAL(10,2) DEFAULT 10000.00 COMMENT '该届次总经费预算',
   status          VARCHAR(16) DEFAULT 'NOT_STARTED' COMMENT 'NOT_STARTED/REGISTERING/IN_PROGRESS/ENDED',
   create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
 ) COMMENT='竞赛届次表';
+
+CREATE TABLE comp_edition_scope (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  edition_id  BIGINT NOT NULL,
+  scope_type  VARCHAR(16) NOT NULL COMMENT 'COLLEGE/MAJOR/GRADE',
+  scope_value VARCHAR(64) NOT NULL,
+  UNIQUE KEY uk_edition_scope (edition_id, scope_type, scope_value),
+  KEY idx_edition_scope_type (edition_id, scope_type)
+) COMMENT='竞赛届次参赛资格范围';
+
+CREATE TABLE comp_edition_quota (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  edition_id  BIGINT NOT NULL,
+  college_id  BIGINT NOT NULL,
+  quota       INT NOT NULL COMMENT '学院推荐队伍名额',
+  UNIQUE KEY uk_edition_college_quota (edition_id, college_id)
+) COMMENT='竞赛届次学院名额';
 
 -- ------------------------------------------------------------
 -- 4. 通知公告
@@ -300,18 +320,18 @@ INSERT INTO comp_major (college_id, name, grade) VALUES
                                                      (3,'机械设计制造','2023'),(4,'财务管理','2023');
 
 -- 用户
-INSERT INTO comp_user (id, username, password, real_name, college_id, major, class_name, user_type) VALUES
-                                                                                                        (1,'2023001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','吴灼斌',1,'软件工程','软工2301','STUDENT'),
-                                                                                                        (2,'2023002','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','林晓雨',1,'软件工程','软工2301','STUDENT'),
-                                                                                                        (3,'2023003','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','张子豪',1,'软件工程','软工2302','STUDENT'),
-                                                                                                        (4,'2023004','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','陈雨欣',2,'计算机科学与技术','计科2301','STUDENT'),
-                                                                                                        (10,'t001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','陈建国',1,'软件工程',NULL,'TEACHER'),
-                                                                                                        (11,'t002','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','李慧敏',1,'软件工程',NULL,'TEACHER'),
-                                                                                                        (20,'c001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','王教学',1,NULL,NULL,'COLLEGE_ADMIN'),
-                                                                                                        (30,'s001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','赵处长',NULL,NULL,NULL,'SCHOOL_ADMIN'),
-                                                                                                        (40,'e001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','周教授',NULL,NULL,NULL,'EXPERT'),
-                                                                                                        (41,'e002','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','林教授',NULL,NULL,NULL,'EXPERT'),
-                                                                                                        (50,'admin','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','系统管理员',NULL,NULL,NULL,'SYS_ADMIN');
+INSERT INTO comp_user (id, username, password, real_name, college_id, major, grade, class_name, user_type) VALUES
+                                                                                                        (1,'2023001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','吴灼斌',1,'软件工程','2023','软工2301','STUDENT'),
+                                                                                                        (2,'2023002','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','林晓雨',1,'软件工程','2023','软工2301','STUDENT'),
+                                                                                                        (3,'2023003','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','张子豪',1,'软件工程','2023','软工2302','STUDENT'),
+                                                                                                        (4,'2023004','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','陈雨欣',2,'计算机科学与技术','2023','计科2301','STUDENT'),
+                                                                                                        (10,'t001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','陈建国',1,'软件工程',NULL,NULL,'TEACHER'),
+                                                                                                        (11,'t002','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','李慧敏',1,'软件工程',NULL,NULL,'TEACHER'),
+                                                                                                        (20,'c001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','王教学',1,NULL,NULL,NULL,'COLLEGE_ADMIN'),
+                                                                                                        (30,'s001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','赵处长',NULL,NULL,NULL,NULL,'SCHOOL_ADMIN'),
+                                                                                                        (40,'e001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','周教授',NULL,NULL,NULL,NULL,'EXPERT'),
+                                                                                                        (41,'e002','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','林教授',NULL,NULL,NULL,NULL,'EXPERT'),
+                                                                                                        (50,'admin','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','系统管理员',NULL,NULL,NULL,NULL,'SYS_ADMIN');
 
 -- 角色关联
 INSERT INTO comp_user_role (user_id, role_code) VALUES
@@ -326,10 +346,10 @@ INSERT INTO competition (id, name, category, level, organizer, description, stat
                                                                                         (3,'校级大学生程序设计竞赛','学科','校级','福州信息工程学院教务处','校内选拔赛，优秀者推荐参加省级比赛','PUBLISHED');
 
 -- 届次（🔥 这里给校赛的预算设成 500 元，方便演示超支拦截）
-INSERT INTO comp_edition (id, competition_id, year, edition_name, register_start, register_end, work_end, min_team_size, max_team_size, is_team, review_expert_count, budget, status) VALUES
-                                                                                                                                                      (1,1,'2026','第十八届蓝桥杯','2026-10-20 00:00:00','2026-12-31 23:59:59',NULL,1,1,0,1, 10000.00, 'REGISTERING'),
-                                                                                                                                                      (2,2,'2026','2026年中国大学生计算机设计大赛','2026-11-01 00:00:00','2026-12-31 23:59:59','2027-03-01 23:59:59',2,3,1,2, 20000.00, 'REGISTERING'),
-                                                                                                                                                      (3,3,'2026','2026年校程序设计竞赛','2026-09-01 00:00:00','2026-09-30 23:59:59','2026-10-15 23:59:59',1,3,1,1, 500.00, 'ENDED');
+INSERT INTO comp_edition (id, competition_id, year, edition_name, register_start, register_end, work_end, min_team_size, max_team_size, is_team, review_expert_count, cross_college_allowed, max_competitions_per_student, budget, status) VALUES
+                                                                                                                                                      (1,1,'2026','第十八届蓝桥杯','2026-10-20 00:00:00','2026-12-31 23:59:59',NULL,1,1,0,1,0,0, 10000.00, 'REGISTERING'),
+                                                                                                                                                      (2,2,'2026','2026年中国大学生计算机设计大赛','2026-11-01 00:00:00','2026-12-31 23:59:59','2027-03-01 23:59:59',2,3,1,2,0,0, 20000.00, 'REGISTERING'),
+                                                                                                                                                      (3,3,'2026','2026年校程序设计竞赛','2026-09-01 00:00:00','2026-09-30 23:59:59','2026-10-15 23:59:59',1,3,1,1,0,0, 500.00, 'ENDED');
 
 -- 通知
 INSERT INTO comp_notice (edition_id, title, content, publisher_id) VALUES

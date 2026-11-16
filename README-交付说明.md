@@ -54,6 +54,7 @@ mysql -u root -p < sql/migrations/2026-11-16_hardening.sql
 mysql -u root -p < sql/migrations/2026-11-16_team_registration.sql
 mysql -u root -p < sql/migrations/2026-11-16_work_versions.sql
 mysql -u root -p < sql/migrations/2026-11-16_multi_expert_review.sql
+mysql -u root -p < sql/migrations/2026-11-16_eligibility_quota.sql
 ```
 
 ## 启动前端
