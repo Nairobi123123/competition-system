@@ -153,6 +153,21 @@ CREATE TABLE comp_work (
   UNIQUE KEY uk_team (team_id)
 ) COMMENT='参赛作品';
 
+CREATE TABLE comp_work_version (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  team_id         BIGINT NOT NULL,
+  version_no      INT NOT NULL COMMENT '版本号，从1开始',
+  work_title      VARCHAR(128),
+  file_name       VARCHAR(255),
+  file_path       VARCHAR(512),
+  submitted_by    BIGINT COMMENT '提交人',
+  submitted_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+  status          VARCHAR(16) DEFAULT 'CURRENT' COMMENT 'CURRENT/HISTORY/VOIDED',
+  UNIQUE KEY uk_work_version (team_id, version_no),
+  KEY idx_work_version_team (team_id, version_no),
+  KEY idx_work_version_path (file_path)
+) COMMENT='作品版本历史';
+
 -- ------------------------------------------------------------
 -- 7. 评审
 -- ------------------------------------------------------------
@@ -351,5 +366,8 @@ INSERT INTO comp_team_member (team_id, edition_id, user_id, role_in_team, status
     (2, 3, 4, 'LEADER', 'ACCEPTED', 4, 1, 1.00, NOW());
 INSERT INTO comp_work (team_id, work_title, file_name, file_path, submit_time, version) VALUES
     (2, '智能推荐算法设计', '论文.pdf', 'works/demo2.pdf', '2026-10-11 10:00:00', 1);
+INSERT INTO comp_work_version (team_id, version_no, work_title, file_name, file_path, submitted_by, submitted_at, status) VALUES
+    (1, 1, '校园二手交易平台设计与实现', 'final.zip', 'works/demo.pdf', 1, '2026-10-10 14:30:00', 'CURRENT'),
+    (2, 1, '智能推荐算法设计', '论文.pdf', 'works/demo2.pdf', 4, '2026-10-11 10:00:00', 'CURRENT');
 INSERT INTO comp_review_task (edition_id, expert_id, team_id, status, score, comment, submit_time) VALUES
     (3, 40, 2, 'COMPLETED', 92.50, '算法创新性强，代码规范，建议推荐至省赛。', '2026-10-20 09:30:00');
