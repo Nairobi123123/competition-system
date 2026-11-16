@@ -8,6 +8,7 @@ import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -22,6 +23,7 @@ public class ReviewService {
     private final CompTeamMapper teamMapper;
     private final CompWorkMapper workMapper;
     private final CompUserMapper userMapper;
+    private final CompEditionMapper editionMapper;
     private final WorkflowService workflowService;
 
     public Result<List<Map<String, Object>>> myTasks() {
@@ -48,12 +50,17 @@ public class ReviewService {
                 .orderByDesc(CompWork::getSubmitTime));
         List<Map<String, Object>> result = new ArrayList<>();
         for (CompWork work : works) {
-            long taskCount = reviewMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
-                    .eq(CompReviewTask::getTeamId, work.getTeamId())
-                    .in(CompReviewTask::getStatus, "PENDING", "COMPLETED"));
-            if (taskCount > 0) continue;
             CompTeam team = teamMapper.selectById(work.getTeamId());
             if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
+            CompEdition edition = editionMapper.selectById(team.getEditionId());
+            int requiredCount = requiredExpertCount(edition);
+            List<CompReviewTask> tasks = activeTasks(work.getTeamId());
+            if (tasks.size() >= requiredCount) continue;
+            List<UserView> assignedExperts = tasks.stream()
+                    .map(task -> userMapper.selectById(task.getExpertId()))
+                    .filter(Objects::nonNull)
+                    .map(UserView::from)
+                    .toList();
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("teamId", team.getId());
             row.put("teamName", team.getTeamName());
@@ -62,17 +69,24 @@ public class ReviewService {
             row.put("fileName", work.getFileName());
             row.put("version", work.getVersion());
             row.put("submitTime", work.getSubmitTime());
+            row.put("assignedCount", tasks.size());
+            row.put("completedCount", tasks.stream()
+                    .filter(task -> "COMPLETED".equals(task.getStatus())).count());
+            row.put("requiredCount", requiredCount);
+            row.put("assignedExpertIds", tasks.stream().map(CompReviewTask::getExpertId).toList());
+            row.put("assignedExpertNames", assignedExperts.stream().map(UserView::realName).toList());
             result.add(row);
         }
         return Result.ok(result);
     }
 
+    @Transactional
     public Result<?> assign(Map<String, Object> body) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以分配评审任务");
         Long teamId = longValue(body.get("teamId"));
         Long expertId = longValue(body.get("expertId"));
         if (teamId == null || expertId == null) return Result.fail("请选择作品和评审专家");
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         CompUser expert = userMapper.selectById(expertId);
         CompWork work = workMapper.selectOne(
                 new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId));
@@ -81,6 +95,15 @@ public class ReviewService {
         if (expert == null || !Objects.equals(expert.getUserType(), "EXPERT")
                 || Objects.equals(expert.getStatus(), 0)) {
             return Result.fail("评审专家不存在或已停用");
+        }
+        if (Objects.equals(team.getTeacherId(), expertId)) {
+            return Result.fail("指导教师不能评审自己指导的队伍");
+        }
+        CompEdition edition = editionMapper.selectById(team.getEditionId());
+        int requiredCount = requiredExpertCount(edition);
+        List<CompReviewTask> activeTasks = activeTasks(teamId);
+        if (activeTasks.size() >= requiredCount) {
+            return Result.fail("该作品已达到配置的评审专家人数");
         }
         CompReviewTask existing = reviewMapper.selectOne(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getTeamId, teamId)
@@ -159,6 +182,18 @@ public class ReviewService {
         row.put("workVersion", work == null ? null : work.getVersion());
         row.put("hasFile", work != null && work.getFilePath() != null);
         return row;
+    }
+
+    private List<CompReviewTask> activeTasks(Long teamId) {
+        return reviewMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
+                .eq(CompReviewTask::getTeamId, teamId)
+                .in(CompReviewTask::getStatus, "PENDING", "COMPLETED")
+                .orderByAsc(CompReviewTask::getId));
+    }
+
+    private int requiredExpertCount(CompEdition edition) {
+        return edition == null || edition.getReviewExpertCount() == null
+                ? 1 : Math.max(1, edition.getReviewExpertCount());
     }
 
     private Long longValue(Object value) {

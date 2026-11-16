@@ -12,9 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -41,28 +44,25 @@ public class AwardService {
 
     public Result<List<Map<String, Object>>> candidates() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以登记获奖");
-        List<CompReviewTask> completed = reviewTaskMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
-                .eq(CompReviewTask::getStatus, "COMPLETED")
-                .orderByDesc(CompReviewTask::getSubmitTime));
+        Map<Long, List<CompReviewTask>> grouped = groupedReviewTasks();
         List<Map<String, Object>> result = new ArrayList<>();
-        Set<Long> handledTeams = new HashSet<>();
-        for (CompReviewTask task : completed) {
-            if (!handledTeams.add(task.getTeamId())) continue;
+        for (Map.Entry<Long, List<CompReviewTask>> entry : grouped.entrySet()) {
+            CompTeam team = teamMapper.selectById(entry.getKey());
+            if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
+            CompEdition edition = editionMapper.selectById(team.getEditionId());
+            ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(edition));
+            if (!aggregate.complete()) continue;
             CompAward existingAward = awardMapper.selectOne(new LambdaQueryWrapper<CompAward>()
-                    .eq(CompAward::getTeamId, task.getTeamId())
+                    .eq(CompAward::getTeamId, team.getId())
                     .orderByDesc(CompAward::getId)
                     .last("limit 1"));
             if (existingAward != null && !"REJECTED".equals(existingAward.getStatus())) continue;
-            CompTeam team = teamMapper.selectById(task.getTeamId());
-            if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("teamId", team.getId());
             row.put("teamName", team.getTeamName());
             row.put("editionId", team.getEditionId());
-            row.put("score", task.getScore());
-            row.put("comment", task.getComment());
+            putAggregate(row, aggregate);
             row.put("editionName", editionName(team.getEditionId()));
-            CompEdition edition = editionMapper.selectById(team.getEditionId());
             Competition competition = edition == null ? null : competitionMapper.selectById(edition.getCompetitionId());
             row.put("editionLabel", edition == null ? "届次信息待补全" : edition.getEditionName());
             row.put("competitionId", competition == null ? null : competition.getId());
@@ -75,17 +75,13 @@ public class AwardService {
 
     public Result<List<Map<String, Object>>> scoreboard() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看专家评分汇总");
-        List<CompReviewTask> completed = reviewTaskMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
-                .eq(CompReviewTask::getStatus, "COMPLETED")
-                .orderByDesc(CompReviewTask::getSubmitTime)
-                .orderByDesc(CompReviewTask::getId));
+        Map<Long, List<CompReviewTask>> grouped = groupedReviewTasks();
         List<Map<String, Object>> result = new ArrayList<>();
-        Set<Long> handledTeams = new HashSet<>();
-        for (CompReviewTask task : completed) {
-            if (!handledTeams.add(task.getTeamId())) continue;
-            CompTeam team = teamMapper.selectById(task.getTeamId());
-            if (team == null) continue;
+        for (Map.Entry<Long, List<CompReviewTask>> entry : grouped.entrySet()) {
+            CompTeam team = teamMapper.selectById(entry.getKey());
+            if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
             CompEdition edition = editionMapper.selectById(team.getEditionId());
+            ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(edition));
             Competition competition = edition == null ? null : competitionMapper.selectById(edition.getCompetitionId());
             CompAward award = awardMapper.selectList(new LambdaQueryWrapper<CompAward>()
                             .eq(CompAward::getTeamId, team.getId())
@@ -100,9 +96,8 @@ public class AwardService {
             row.put("competitionId", competition == null ? null : competition.getId());
             row.put("competitionName", competition == null ? "竞赛信息待补全" : competition.getName());
             row.put("level", competition == null ? "" : competition.getLevel());
-            row.put("score", task.getScore());
-            row.put("comment", task.getComment());
-            row.put("reviewTime", task.getSubmitTime());
+            putAggregate(row, aggregate);
+            row.put("reviewTime", aggregate.lastSubmitTime());
             row.put("awardId", award == null ? null : award.getId());
             row.put("awardLevel", award == null ? null : award.getAwardLevel());
             row.put("awardStatus", award == null ? null : award.getStatus());
@@ -149,10 +144,15 @@ public class AwardService {
         if (!Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) {
             return Result.fail("该队伍当前不能登记获奖");
         }
-        long completed = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
-                .eq(CompReviewTask::getTeamId, team.getId())
-                .eq(CompReviewTask::getStatus, "COMPLETED"));
-        if (completed == 0) return Result.fail("该队伍尚未完成专家评审");
+        CompEdition edition = editionMapper.selectById(team.getEditionId());
+        int requiredReviewCount = requiredReviewCount(edition);
+        List<CompReviewTask> tasks = activeReviewTasks(team.getId());
+        long completed = tasks.stream()
+                .filter(task -> "COMPLETED".equals(task.getStatus())).count();
+        if (completed < requiredReviewCount) {
+            return Result.fail("评审尚未完成，需要 " + requiredReviewCount
+                    + " 名专家，当前已完成 " + completed + " 名");
+        }
         CompAward existing = awardMapper.selectOne(new LambdaQueryWrapper<CompAward>()
                 .eq(CompAward::getTeamId, team.getId())
                 .orderByDesc(CompAward::getId)
@@ -295,6 +295,84 @@ public class AwardService {
         return (competition == null ? "" : competition.getName() + " · ") + edition.getEditionName();
     }
 
+    private Map<Long, List<CompReviewTask>> groupedReviewTasks() {
+        List<CompReviewTask> tasks = reviewTaskMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
+                .in(CompReviewTask::getStatus, "PENDING", "COMPLETED")
+                .orderByDesc(CompReviewTask::getSubmitTime)
+                .orderByDesc(CompReviewTask::getId));
+        Map<Long, List<CompReviewTask>> grouped = new LinkedHashMap<>();
+        for (CompReviewTask task : tasks) {
+            grouped.computeIfAbsent(task.getTeamId(), key -> new ArrayList<>()).add(task);
+        }
+        return grouped;
+    }
+
+    private List<CompReviewTask> activeReviewTasks(Long teamId) {
+        return reviewTaskMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
+                .eq(CompReviewTask::getTeamId, teamId)
+                .in(CompReviewTask::getStatus, "PENDING", "COMPLETED")
+                .orderByAsc(CompReviewTask::getId));
+    }
+
+    private int requiredReviewCount(CompEdition edition) {
+        return edition == null || edition.getReviewExpertCount() == null
+                ? 1 : Math.max(1, edition.getReviewExpertCount());
+    }
+
+    private ReviewAggregate aggregate(List<CompReviewTask> tasks, int requiredCount) {
+        List<CompReviewTask> completed = tasks.stream()
+                .filter(task -> "COMPLETED".equals(task.getStatus()) && task.getScore() != null)
+                .toList();
+        BigDecimal average = null;
+        BigDecimal minimum = null;
+        BigDecimal maximum = null;
+        LocalDateTime lastSubmitTime = null;
+        if (!completed.isEmpty()) {
+            BigDecimal total = BigDecimal.ZERO;
+            for (CompReviewTask task : completed) {
+                total = total.add(task.getScore());
+                minimum = minimum == null || task.getScore().compareTo(minimum) < 0
+                        ? task.getScore() : minimum;
+                maximum = maximum == null || task.getScore().compareTo(maximum) > 0
+                        ? task.getScore() : maximum;
+                if (task.getSubmitTime() != null
+                        && (lastSubmitTime == null || task.getSubmitTime().isAfter(lastSubmitTime))) {
+                    lastSubmitTime = task.getSubmitTime();
+                }
+            }
+            average = total.divide(BigDecimal.valueOf(completed.size()), 2, RoundingMode.HALF_UP);
+        }
+        List<Map<String, Object>> reviews = tasks.stream().map(task -> {
+            CompUser expert = userMapper.selectById(task.getExpertId());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("expertId", task.getExpertId());
+            row.put("expertName", expert == null ? "评审专家" : expert.getRealName());
+            row.put("status", task.getStatus());
+            row.put("score", task.getScore());
+            row.put("comment", task.getComment());
+            row.put("submitTime", task.getSubmitTime());
+            return row;
+        }).toList();
+        return new ReviewAggregate(tasks.size(), completed.size(), requiredCount,
+                tasks.size() >= requiredCount && completed.size() >= requiredCount,
+                average, minimum, maximum, lastSubmitTime, reviews);
+    }
+
+    private void putAggregate(Map<String, Object> row, ReviewAggregate aggregate) {
+        row.put("score", aggregate.average());
+        row.put("averageScore", aggregate.average());
+        row.put("minScore", aggregate.minimum());
+        row.put("maxScore", aggregate.maximum());
+        row.put("assignedCount", aggregate.assignedCount());
+        row.put("completedCount", aggregate.completedCount());
+        row.put("requiredCount", aggregate.requiredCount());
+        row.put("reviewCompleted", aggregate.complete());
+        row.put("reviews", aggregate.reviews());
+        row.put("comment", aggregate.completedCount() + "/" + aggregate.requiredCount()
+                + " 名专家已提交评分"
+                + (aggregate.average() == null ? "" : "，平均 " + aggregate.average() + " 分"));
+    }
+
     private String extensionOf(String filename) {
         int index = filename.lastIndexOf('.');
         return index < 0 ? "" : filename.substring(index + 1).toLowerCase(Locale.ROOT);
@@ -302,5 +380,18 @@ public class AwardService {
 
     private String stringValue(Object value) {
         return value == null ? "" : value.toString().trim();
+    }
+
+    private record ReviewAggregate(
+            int assignedCount,
+            int completedCount,
+            int requiredCount,
+            boolean complete,
+            BigDecimal average,
+            BigDecimal minimum,
+            BigDecimal maximum,
+            LocalDateTime lastSubmitTime,
+            List<Map<String, Object>> reviews
+    ) {
     }
 }

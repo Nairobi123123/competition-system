@@ -25,6 +25,7 @@ public class CompEdition {
     private Integer minTeamSize;
     private Integer maxTeamSize;
     private Integer isTeam;
+    private Integer reviewExpertCount;
     private String status;
     private LocalDateTime createTime;
 }

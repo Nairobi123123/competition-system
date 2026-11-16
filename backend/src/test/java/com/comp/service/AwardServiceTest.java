@@ -3,6 +3,8 @@ package com.comp.service;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
 import com.comp.entity.CompAward;
+import com.comp.entity.CompEdition;
+import com.comp.entity.CompReviewTask;
 import com.comp.entity.CompTeam;
 import com.comp.mapper.CompAwardMapper;
 import com.comp.mapper.CompCreditAppMapper;
@@ -21,6 +23,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,7 +74,14 @@ class AwardServiceTest {
 
         when(creditRuleMapper.selectCount(any())).thenReturn(1L);
         when(teamMapper.selectById(9L)).thenReturn(approvedTeam());
-        when(reviewTaskMapper.selectCount(any())).thenReturn(1L);
+        CompEdition edition = new CompEdition();
+        edition.setId(3L);
+        edition.setReviewExpertCount(1);
+        when(editionMapper.selectById(3L)).thenReturn(edition);
+        CompReviewTask completed = new CompReviewTask();
+        completed.setStatus("COMPLETED");
+        completed.setScore(new BigDecimal("90"));
+        when(reviewTaskMapper.selectList(any())).thenReturn(List.of(completed));
         when(awardMapper.selectOne(any())).thenReturn(null);
 
         Result<CompAward> result = service.create(award);

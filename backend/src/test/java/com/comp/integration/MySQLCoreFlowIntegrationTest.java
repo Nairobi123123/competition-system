@@ -97,6 +97,7 @@ class MySQLCoreFlowIntegrationTest {
         String college = login("c001");
         String school = login("s001");
         String expert = login("e001");
+        String expert2 = login("e002");
         String sysAdmin = login("admin");
 
         JsonNode created = postJson("/api/team", student1, Map.of(
@@ -162,6 +163,10 @@ class MySQLCoreFlowIntegrationTest {
 
         assertSuccess(postJson("/api/review/assign", school,
                 Map.of("teamId", teamId, "expertId", 40)));
+        assertSuccess(postJson("/api/review/assign", school,
+                Map.of("teamId", teamId, "expertId", 41)));
+        assertEquals(400, postJson("/api/review/assign", school,
+                Map.of("teamId", teamId, "expertId", 40)).path("code").asInt());
         JsonNode expertVersions = getJson("/api/work/" + teamId + "/versions", expert);
         assertEquals(1, expertVersions.path("data").size());
         assertEquals("CURRENT", expertVersions.path("data").get(0).path("status").asText());
@@ -173,7 +178,25 @@ class MySQLCoreFlowIntegrationTest {
         JsonNode tasks = getJson("/api/review/my", expert);
         long reviewTaskId = findTaskId(tasks.path("data"), teamId);
         assertSuccess(postJson("/api/review/" + reviewTaskId + "/submit", expert,
-                Map.of("score", 95, "comment", "集成测试评分")));
+                Map.of("score", 90, "comment", "集成测试评分一")));
+
+        JsonNode awardBeforeAllReviews = postJson("/api/award", school, Map.of(
+                "teamId", teamId,
+                "awardLevel", "国家级一等奖",
+                "awardRank", "一等奖",
+                "certificatePath", "/uploads/certificates/integration-award.pdf"
+        ));
+        assertEquals(400, awardBeforeAllReviews.path("code").asInt());
+
+        JsonNode tasks2 = getJson("/api/review/my", expert2);
+        long reviewTaskId2 = findTaskId(tasks2.path("data"), teamId);
+        assertSuccess(postJson("/api/review/" + reviewTaskId2 + "/submit", expert2,
+                Map.of("score", 96, "comment", "集成测试评分二")));
+        JsonNode scoreboard = getJson("/api/award/scoreboard", school);
+        JsonNode teamScore = findTeam(scoreboard.path("data"), teamId);
+        assertEquals(2, teamScore.path("completedCount").asInt());
+        assertEquals(2, teamScore.path("requiredCount").asInt());
+        assertEquals(93.0, teamScore.path("score").asDouble(), 0.001);
 
         JsonNode award = postJson("/api/award", school, Map.of(
                 "teamId", teamId,
@@ -315,6 +338,13 @@ class MySQLCoreFlowIntegrationTest {
             if (task.path("teamId").asLong() == teamId) return task.path("id").asLong();
         }
         return 0;
+    }
+
+    private JsonNode findTeam(JsonNode rows, long teamId) {
+        for (JsonNode row : rows) {
+            if (row.path("teamId").asLong() == teamId) return row;
+        }
+        return objectMapper.createObjectNode();
     }
 
     private static void initializeDatabase() throws Exception {

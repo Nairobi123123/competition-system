@@ -149,6 +149,9 @@ public class CompetitionService {
         if (edition.getMinTeamSize() == null) {
             edition.setMinTeamSize(1);
         }
+        if (edition.getReviewExpertCount() == null) {
+            edition.setReviewExpertCount(1);
+        }
         if (edition.getIsTeam() == null) edition.setIsTeam(1);
         if (edition.getId() == null) editionMapper.insert(edition);
         else editionMapper.updateById(edition);
@@ -217,6 +220,10 @@ public class CompetitionService {
         if (edition.getMinTeamSize() != null && edition.getMaxTeamSize() != null
                 && edition.getMinTeamSize() > edition.getMaxTeamSize()) {
             return "队伍最少人数不能大于最多人数";
+        }
+        if (edition.getReviewExpertCount() != null
+                && (edition.getReviewExpertCount() < 1 || edition.getReviewExpertCount() > 9)) {
+            return "评审专家人数应为 1 至 9 人";
         }
         return null;
     }
