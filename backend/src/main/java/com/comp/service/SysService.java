@@ -22,6 +22,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SysService {
 
+    private static final Set<String> USER_TYPES = Set.of(
+            "STUDENT", "TEACHER", "COLLEGE_ADMIN", "SCHOOL_ADMIN", "EXPERT", "SYS_ADMIN"
+    );
+
     private final CompUserMapper userMapper;
     private final CompCollegeMapper collegeMapper;
     private final CompMajorMapper majorMapper;
@@ -65,9 +69,18 @@ public class SysService {
             return Result.fail("登录账号已存在");
         }
         if (user.getUserType() == null) user.setUserType("STUDENT");
+        if (!USER_TYPES.contains(user.getUserType())) return Result.fail("用户角色不正确");
         if (user.getStatus() == null) user.setStatus(1);
+        if (!Set.of(0, 1).contains(user.getStatus())) return Result.fail("账号状态只能是启用或停用");
+        if (Set.of("STUDENT", "TEACHER", "COLLEGE_ADMIN").contains(user.getUserType())
+                && user.getCollegeId() == null) {
+            return Result.fail("该角色必须绑定所属学院");
+        }
         String initialPassword = user.getPassword() == null || user.getPassword().isBlank()
                 ? "1234" : user.getPassword();
+        if (initialPassword.length() < 4 || initialPassword.length() > 32) {
+            return Result.fail("初始密码长度应为 4 至 32 位");
+        }
         user.setPassword(passwordService.encode(initialPassword));
         userMapper.insert(user);
         return Result.ok(UserView.from(user));
@@ -75,6 +88,19 @@ public class SysService {
 
     public Result<?> toggleUser(Long id, Integer status) {
         if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以启停账号");
+        if (status == null || !Set.of(0, 1).contains(status)) return Result.fail("账号状态不正确");
+        CompUser target = userMapper.selectById(id);
+        if (target == null) return Result.fail("账号不存在");
+        if (Objects.equals(id, UserContext.userId()) && status == 0) {
+            return Result.fail("不能停用当前登录账号");
+        }
+        if ("SYS_ADMIN".equals(target.getUserType()) && status == 0) {
+            long otherActiveAdmins = userMapper.selectCount(new LambdaQueryWrapper<CompUser>()
+                    .eq(CompUser::getUserType, "SYS_ADMIN")
+                    .eq(CompUser::getStatus, 1)
+                    .ne(CompUser::getId, id));
+            if (otherActiveAdmins == 0) return Result.fail("系统必须保留至少一个启用的系统管理员");
+        }
         CompUser user = new CompUser();
         user.setId(id);
         user.setStatus(status);
@@ -84,6 +110,7 @@ public class SysService {
 
     public Result<?> resetPwd(Long id) {
         if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以重置密码");
+        if (id == null || userMapper.selectById(id) == null) return Result.fail("账号不存在");
         CompUser user = new CompUser();
         user.setId(id);
         user.setPassword(passwordService.encode("1234"));
