@@ -48,6 +48,7 @@ public class CompetitionService {
                 row.put("editionId", edition.getId());
                 row.put("editionName", edition.getEditionName());
                 row.put("registerEnd", edition.getRegisterEnd());
+                row.put("minTeamSize", edition.getMinTeamSize());
                 row.put("maxTeamSize", edition.getMaxTeamSize());
                 row.put("isTeam", edition.getIsTeam());
                 row.put("statusText", "报名中");
@@ -145,6 +146,9 @@ public class CompetitionService {
         if (edition.getMaxTeamSize() == null) {
             edition.setMaxTeamSize(Objects.equals(edition.getIsTeam(), 0) ? 1 : 3);
         }
+        if (edition.getMinTeamSize() == null) {
+            edition.setMinTeamSize(1);
+        }
         if (edition.getIsTeam() == null) edition.setIsTeam(1);
         if (edition.getId() == null) editionMapper.insert(edition);
         else editionMapper.updateById(edition);
@@ -179,7 +183,8 @@ public class CompetitionService {
         if (!UserContext.is("STUDENT")) return Collections.emptySet();
         Set<Long> result = new HashSet<>();
         List<CompTeamMember> rows = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
-                .eq(CompTeamMember::getUserId, UserContext.userId()));
+                .eq(CompTeamMember::getUserId, UserContext.userId())
+                .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
         for (CompTeamMember row : rows) {
             CompTeam team = teamMapper.selectById(row.getTeamId());
             if (team != null && !Set.of("CANCELED", "REJECTED").contains(team.getStatus())) {
@@ -208,6 +213,11 @@ public class CompetitionService {
             return "作品截止时间不能早于报名截止时间";
         }
         if (edition.getMaxTeamSize() != null && edition.getMaxTeamSize() < 1) return "队伍人数至少为 1 人";
+        if (edition.getMinTeamSize() != null && edition.getMinTeamSize() < 1) return "队伍最少人数至少为 1 人";
+        if (edition.getMinTeamSize() != null && edition.getMaxTeamSize() != null
+                && edition.getMinTeamSize() > edition.getMaxTeamSize()) {
+            return "队伍最少人数不能大于最多人数";
+        }
         return null;
     }
     public Result<?> delete(Long id) {

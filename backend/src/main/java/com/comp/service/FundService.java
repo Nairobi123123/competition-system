@@ -60,7 +60,8 @@ public class FundService {
         if (UserContext.is("STUDENT")) {
             long member = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                     .eq(CompTeamMember::getTeamId, team.getId())
-                    .eq(CompTeamMember::getUserId, UserContext.userId()));
+                    .eq(CompTeamMember::getUserId, UserContext.userId())
+                    .eq(CompTeamMember::getStatus, "ACCEPTED"));
             if (member == 0) return Result.fail("只能为自己所在的队伍申请经费");
         } else if (!Objects.equals(team.getTeacherId(), UserContext.userId())) {
             return Result.fail("只能为自己指导的队伍申请经费");

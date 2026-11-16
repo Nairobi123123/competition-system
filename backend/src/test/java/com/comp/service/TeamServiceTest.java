@@ -1,0 +1,151 @@
+package com.comp.service;
+
+import com.comp.common.Result;
+import com.comp.common.UserContext;
+import com.comp.entity.CompEdition;
+import com.comp.entity.CompTeam;
+import com.comp.entity.CompTeamMember;
+import com.comp.entity.CompUser;
+import com.comp.mapper.CompEditionMapper;
+import com.comp.mapper.CompReviewTaskMapper;
+import com.comp.mapper.CompTeamMapper;
+import com.comp.mapper.CompTeamMemberMapper;
+import com.comp.mapper.CompUserMapper;
+import com.comp.mapper.CompWorkMapper;
+import com.comp.mapper.CompetitionMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TeamServiceTest {
+
+    @Mock
+    private CompTeamMapper teamMapper;
+    @Mock
+    private CompTeamMemberMapper memberMapper;
+    @Mock
+    private CompUserMapper userMapper;
+    @Mock
+    private CompWorkMapper workMapper;
+    @Mock
+    private CompReviewTaskMapper reviewTaskMapper;
+    @Mock
+    private CompEditionMapper editionMapper;
+    @Mock
+    private WorkflowService workflowService;
+    @Mock
+    private CompetitionMapper competitionMapper;
+    @Mock
+    private TeamAccessService teamAccessService;
+    @InjectMocks
+    private TeamService service;
+
+    @AfterEach
+    void clearContext() {
+        UserContext.clear();
+    }
+
+    @Test
+    void invitedMemberMustAcceptBeforeTeacherIsNotified() {
+        loginStudent(1L, 1L);
+        when(userMapper.selectById(1L)).thenReturn(student(1L, 1L));
+        when(userMapper.selectById(10L)).thenReturn(teacher(10L));
+        when(userMapper.selectById(2L)).thenReturn(student(2L, 1L));
+        when(editionMapper.selectById(2L)).thenReturn(teamEdition());
+        when(memberMapper.selectList(any())).thenReturn(List.of());
+        when(memberMapper.selectCount(any())).thenReturn(1L, 1L);
+        doAnswer(invocation -> {
+            CompTeam team = invocation.getArgument(0);
+            team.setId(99L);
+            return 1;
+        }).when(teamMapper).insert(any());
+
+        Result<Map<String, Object>> result = service.create(Map.of(
+                "editionId", 2,
+                "teamName", "测试队伍",
+                "teacherId", 10,
+                "memberIds", List.of(2)
+        ));
+
+        assertEquals(200, result.getCode());
+        CompTeam team = (CompTeam) result.getData().get("team");
+        assertEquals("PENDING_MEMBER", team.getStatus());
+        ArgumentCaptor<CompTeamMember> captor = ArgumentCaptor.forClass(CompTeamMember.class);
+        verify(memberMapper, times(2)).insert(captor.capture());
+        assertEquals("LEADER", captor.getAllValues().get(0).getRoleInTeam());
+        assertEquals("ACCEPTED", captor.getAllValues().get(0).getStatus());
+        assertEquals("PENDING", captor.getAllValues().get(1).getStatus());
+        verify(workflowService, never()).notify(eq(10L), anyString(), anyString(), eq("REG"), eq(99L));
+    }
+
+    @Test
+    void teacherCannotConfirmWhileAnyInvitationIsPending() {
+        UserContext.set(new UserContext.LoginUser(10L, "t001", "教师", "TEACHER", 1L));
+        CompTeam team = new CompTeam();
+        team.setId(99L);
+        team.setEditionId(2L);
+        team.setTeacherId(10L);
+        team.setStatus("PENDING_TEACHER");
+        when(teamMapper.selectById(99L)).thenReturn(team);
+        when(editionMapper.selectById(2L)).thenReturn(teamEdition());
+        when(memberMapper.selectCount(any())).thenReturn(1L);
+
+        Result<?> result = service.confirmTeacher(99L, Map.of("agree", "true"));
+
+        assertEquals(400, result.getCode());
+        assertEquals("仍有成员未接受邀请", result.getMsg());
+    }
+
+    private CompEdition teamEdition() {
+        CompEdition edition = new CompEdition();
+        edition.setId(2L);
+        edition.setIsTeam(1);
+        edition.setMinTeamSize(2);
+        edition.setMaxTeamSize(3);
+        edition.setStatus("REGISTERING");
+        return edition;
+    }
+
+    private CompUser student(Long id, Long collegeId) {
+        CompUser user = new CompUser();
+        user.setId(id);
+        user.setUsername("202300" + id);
+        user.setRealName("学生" + id);
+        user.setUserType("STUDENT");
+        user.setStatus(1);
+        user.setCollegeId(collegeId);
+        return user;
+    }
+
+    private CompUser teacher(Long id) {
+        CompUser user = new CompUser();
+        user.setId(id);
+        user.setUsername("t001");
+        user.setRealName("教师");
+        user.setUserType("TEACHER");
+        user.setStatus(1);
+        return user;
+    }
+
+    private void loginStudent(Long id, Long collegeId) {
+        UserContext.set(new UserContext.LoginUser(id, "202300" + id, "学生" + id, "STUDENT", collegeId));
+    }
+}

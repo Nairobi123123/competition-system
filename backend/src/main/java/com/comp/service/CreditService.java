@@ -39,7 +39,8 @@ public class CreditService {
         if (!"APPROVED".equals(award.getStatus())) return Result.fail("仅已核验获奖可以申请学分");
         long member = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, award.getTeamId())
-                .eq(CompTeamMember::getUserId, UserContext.userId()));
+                .eq(CompTeamMember::getUserId, UserContext.userId())
+                .eq(CompTeamMember::getStatus, "ACCEPTED"));
         if (member == 0) return Result.fail("你不属于该获奖队伍");
 
         long exist = creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()

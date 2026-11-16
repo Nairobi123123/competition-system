@@ -30,7 +30,9 @@ public class StudentService {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以查看学生工作台");
         Long userId = UserContext.userId();
         List<CompTeamMember> myRows = memberMapper.selectList(
-                new LambdaQueryWrapper<CompTeamMember>().eq(CompTeamMember::getUserId, userId));
+                new LambdaQueryWrapper<CompTeamMember>()
+                        .eq(CompTeamMember::getUserId, userId)
+                        .eq(CompTeamMember::getStatus, "ACCEPTED"));
         List<Long> teamIds = myRows.stream().map(CompTeamMember::getTeamId).collect(Collectors.toList());
         Set<Long> competitionIds = new HashSet<>();
         long inProgress = 0;
@@ -60,7 +62,9 @@ public class StudentService {
     public Result<List<Map<String, Object>>> myAwards() {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以查看我的获奖");
         List<CompTeamMember> myRows = memberMapper.selectList(
-                new LambdaQueryWrapper<CompTeamMember>().eq(CompTeamMember::getUserId, UserContext.userId()));
+                new LambdaQueryWrapper<CompTeamMember>()
+                        .eq(CompTeamMember::getUserId, UserContext.userId())
+                        .eq(CompTeamMember::getStatus, "ACCEPTED"));
         List<Long> teamIds = myRows.stream().map(CompTeamMember::getTeamId).collect(Collectors.toList());
         if (teamIds.isEmpty()) return Result.ok(Collections.emptyList());
         List<CompAward> awards = awardMapper.selectList(
@@ -143,7 +147,9 @@ public class StudentService {
     public Result<List<Map<String, Object>>> myRegistrations() {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以查看报名记录");
         List<CompTeamMember> myRows = memberMapper.selectList(
-                new LambdaQueryWrapper<CompTeamMember>().eq(CompTeamMember::getUserId, UserContext.userId()));
+                new LambdaQueryWrapper<CompTeamMember>()
+                        .eq(CompTeamMember::getUserId, UserContext.userId())
+                        .eq(CompTeamMember::getStatus, "ACCEPTED"));
         return Result.ok(myRows.stream().map(member -> {
             CompTeam team = teamMapper.selectById(member.getTeamId());
             Map<String, Object> row = new HashMap<>();
@@ -172,7 +178,8 @@ public class StudentService {
         if (award == null || !"APPROVED".equals(award.getStatus())) return Result.fail("仅已核验获奖可以申请学分");
         long member = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, award.getTeamId())
-                .eq(CompTeamMember::getUserId, UserContext.userId()));
+                .eq(CompTeamMember::getUserId, UserContext.userId())
+                .eq(CompTeamMember::getStatus, "ACCEPTED"));
         if (member == 0) return Result.fail("你不属于该获奖队伍");
         long duplicate = creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()
                 .eq(CompCreditApp::getAwardId, awardId)

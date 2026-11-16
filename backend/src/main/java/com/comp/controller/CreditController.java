@@ -77,9 +77,12 @@ public class CreditController {
     // 5. 学生端下拉框：获取可以申请的获奖记录
     @GetMapping("/my-awards")
     public Result<?> myAwards() {
+        if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以查看可申请学分的获奖");
         // 查该学生的所有获奖（且状态为APPROVED）
         List<CompAward> awards = awardMapper.selectList(new LambdaQueryWrapper<CompAward>()
-                .inSql(CompAward::getTeamId, "SELECT team_id FROM comp_team_member WHERE user_id = " + UserContext.userId())
+                .inSql(CompAward::getTeamId,
+                        "SELECT team_id FROM comp_team_member WHERE status = 'ACCEPTED' AND user_id = "
+                                + UserContext.userId())
                 .eq(CompAward::getStatus, "APPROVED"));
 
         return Result.ok(awards.stream().map(a -> {

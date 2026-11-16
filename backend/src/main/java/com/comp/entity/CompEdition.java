@@ -22,6 +22,7 @@ public class CompEdition {
     private LocalDateTime registerEnd;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime workEnd;
+    private Integer minTeamSize;
     private Integer maxTeamSize;
     private Integer isTeam;
     private String status;

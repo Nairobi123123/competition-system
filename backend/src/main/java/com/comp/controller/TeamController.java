@@ -26,6 +26,18 @@ public class TeamController {
         return teamService.myTeams();
     }
 
+    @GetMapping("/invitations")
+    public Result<List<Map<String, Object>>> invitations() {
+        return teamService.invitations();
+    }
+
+    @PostMapping("/{id}/invitation")
+    public Result<?> respondInvitation(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        boolean accept = Boolean.parseBoolean(String.valueOf(body.get("accept")));
+        String reason = body.get("reason") == null ? "" : body.get("reason").toString();
+        return teamService.respondInvitation(id, accept, reason);
+    }
+
     @GetMapping("/search-student")
     public Result<List<UserView>> searchStudent(
             @RequestParam(required = false, defaultValue = "") String keyword,
@@ -42,6 +54,21 @@ public class TeamController {
     @PostMapping("/{id}/add-member")
     public Result<?> addMember(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         return teamService.addMember(id, body);
+    }
+
+    @PutMapping("/{id}")
+    public Result<?> updateRegistration(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        return teamService.updateRegistration(id, body);
+    }
+
+    @PutMapping("/{id}/member-order")
+    public Result<?> reorderMembers(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        return teamService.reorderMembers(id, body);
+    }
+
+    @PostMapping("/{id}/cancel")
+    public Result<?> cancel(@PathVariable Long id) {
+        return teamService.cancel(id);
     }
 
     @DeleteMapping("/{id}/remove-member/{userId}")
