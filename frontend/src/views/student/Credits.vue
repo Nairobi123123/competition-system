@@ -31,6 +31,23 @@
     </div>
 
     <div class="panel">
+      <h3>校内获奖学分申请</h3>
+      <el-empty v-if="awardOptions.length === 0" description="暂无可申请学分的已核验获奖" />
+      <table v-else class="tbl">
+        <thead><tr><th>竞赛</th><th>队伍</th><th>获奖等级</th><th>可认学分</th><th>操作</th></tr></thead>
+        <tbody>
+        <tr v-for="award in awardOptions" :key="award.id">
+          <td><b>{{ award.compName || award.editionName }}</b></td>
+          <td>{{ award.teamName }}</td>
+          <td>{{ award.awardLevel }}</td>
+          <td><b>{{ award.creditValue }}</b></td>
+          <td><button class="btn btn-sm btn-teal" @click="applyAwardCredit(award)">提交申请</button></td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel">
       <h3>我的学分申请</h3>
       <div style="text-align:right;margin-bottom:12px">
         <button class="btn btn-teal" @click="openApply">
@@ -108,6 +125,7 @@ import { auditStatus, fmtTime } from '../../utils/ui'
 
 const rules = ref([])
 const apps = ref([])
+const awardOptions = ref([])
 const dialog = ref(false)
 
 const externalForm = ref({
@@ -132,12 +150,15 @@ const canSubmitExternal = computed(() => {
 onMounted(load)
 
 async function load() {
-  const [ruleResult, appResult] = await Promise.all([
+  const [ruleResult, appResult, awardResult] = await Promise.all([
     api.get('/credit/rules'),
-    api.get('/credit/my')
+    api.get('/credit/my'),
+    api.get('/student/my-awards')
   ])
   rules.value = ruleResult.data || []
   apps.value = appResult.data || []
+  awardOptions.value = (awardResult.data || [])
+      .filter(item => item.status === 'APPROVED' && !item.creditApplied)
 }
 
 function openApply() {
@@ -165,6 +186,12 @@ async function submitExternalApply() {
   })
   ElMessage.success('校外学分认定申请已提交，等待学院审核')
   dialog.value = false
+  load()
+}
+
+async function applyAwardCredit(award) {
+  await api.post('/student/apply-credit', { awardId: award.id })
+  ElMessage.success('学分申请已提交，等待学院审核')
   load()
 }
 

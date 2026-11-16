@@ -25,7 +25,22 @@ api.interceptors.response.use(
     return d
   },
   err => {
-    ElMessage.error('网络错误')
+    const status = err.response?.status
+    const payload = err.response?.data
+    let message = payload?.msg || payload?.message
+    if (!message) {
+      if (!err.response) message = '无法连接后端服务，请检查后端是否已启动'
+      else if (status === 401) message = '登录已过期，请重新登录'
+      else if (status === 403) message = '无权访问该资源'
+      else if (status === 404) message = '请求的资源不存在'
+      else if (status >= 500) message = '服务器处理失败，请查看后端日志'
+      else message = '请求失败'
+    }
+    ElMessage.error(message)
+    if (status === 401) {
+      localStorage.clear()
+      router.push('/login')
+    }
     return Promise.reject(err)
   }
 )

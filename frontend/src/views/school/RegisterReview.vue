@@ -2,9 +2,8 @@
   <div>
     <div class="panel" style="padding:14px 22px">
       <div class="review-tabs" style="display:flex;gap:22px;align-items:center">
-      </div>
         <div class="tab" :class="{ on: activeTab === 'assign' }" @click="activeTab = 'assign'">评审任务分配</div>
-        <div class="tab" :class="{ on: activeTab === 'award' }" @click="activeTab = 'award'">获奖登记与认定</div>
+        <div class="tab" :class="{ on: activeTab === 'award' }" @click="activeTab = 'award'">获奖登记</div>
       </div>
     </div>
 
@@ -65,7 +64,7 @@
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; flex-wrap: wrap; gap: 12px;">
           <div>
             <h3>专家评分汇总与获奖登记</h3>
-            <p class="panel-tip" style="margin: 0;">学校管理员结合排名和官方结果确定获奖。登记后将直接下发学分。</p>
+            <p class="panel-tip" style="margin: 0;">学校管理员结合排名和官方结果登记获奖。登记后进入学院初核、学校复核，学分由学生另行申请。</p>
           </div>
 
           <!-- 级联筛选区 -->
@@ -113,7 +112,9 @@
                 <td style="max-width:300px">{{ item.comment || '暂无评审意见' }}</td>
                 <td><span class="badge" :class="awardStatusInfo(item.awardStatus).cls">{{ awardStatusInfo(item.awardStatus).text }}</span></td>
                 <td class="row-act">
-                  <button v-if="!item.awardStatus" class="btn btn-sm btn-teal" @click="openAwardDialog(item)">登记获奖</button>
+                  <button v-if="!item.awardStatus || item.awardStatus === 'REJECTED'" class="btn btn-sm btn-teal" @click="openAwardDialog(item)">
+                    {{ item.awardStatus === 'REJECTED' ? '重新登记' : '登记获奖' }}
+                  </button>
                   <span v-else-if="item.awardLevel" style="font-size:12px;color:var(--ink-3)">{{ item.awardLevel }}</span>
                 </td>
               </tr>
@@ -153,7 +154,7 @@
         <template #footer>
           <el-button @click="awardDialog=false">取消</el-button>
           <el-button type="primary" :disabled="!certificatePath || savingAward" @click="submitAward">
-            {{ savingAward ? '提交中' : '登记并自动发放学分' }}
+            {{ savingAward ? '提交中' : '登记并提交学院核验' }}
           </el-button>
         </template>
       </el-dialog>
@@ -309,7 +310,7 @@ async function submitAward() {
       awardRank: awardForm.value.rank,
       certificatePath: certificatePath.value
     })
-    ElMessage.success('登记成功！对应学分已自动发放给团队成员。')
+    ElMessage.success('获奖已登记，等待学院核验')
     awardDialog.value = false
     awardForm.value.teamId = null
     certificatePath.value = ''

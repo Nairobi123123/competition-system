@@ -22,8 +22,8 @@ export function teamStatus(s) {
 export function auditStatus(s) {
   return {
     PENDING_COLLEGE: { text: '待学院初核', cls: 'st-pending' },
-    PENDING_SCHOOL: { text: '待学校认定', cls: 'st-pending' },
-    APPROVED: { text: '已认定发学分', cls: 'st-pass' },
+    PENDING_SCHOOL: { text: '待学校复核', cls: 'st-pending' },
+    APPROVED: { text: '已核验', cls: 'st-pass' },
     REJECTED: { text: '已驳回', cls: 'st-reject' },
   }[s] || { text: '处理中', cls: 'st-info' }
 }

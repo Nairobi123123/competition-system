@@ -7,6 +7,7 @@ import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -72,6 +73,10 @@ public class StudentService {
             row.put("teamId", award.getTeamId());
             row.put("status", award.getStatus());
             row.put("createTime", award.getCreateTime());
+            row.put("creditApplied", creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()
+                    .eq(CompCreditApp::getAwardId, award.getId())
+                    .eq(CompCreditApp::getUserId, UserContext.userId())
+                    .ne(CompCreditApp::getStatus, "REJECTED")) > 0);
             CompCreditRule rule = creditRulesMapper.selectOne(new LambdaQueryWrapper<CompCreditRule>()
                     .eq(CompCreditRule::getAwardLevel, award.getAwardLevel()).last("limit 1"));
             row.put("creditValue", rule == null ? null : rule.getCreditValue());
@@ -154,6 +159,7 @@ public class StudentService {
         }).collect(Collectors.toList()));
     }
 
+    @Transactional
     public Result<?> applyCredit(Map<String, Object> body) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以申请学分认定");
         Long awardId;

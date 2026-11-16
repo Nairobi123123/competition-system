@@ -38,44 +38,13 @@ public class CreditController {
         // 如果前端传了 awardId，说明是校内统赛（走原有逻辑）
         if (body.get("awardId") != null) {
             Long awardId = Long.valueOf(body.get("awardId").toString());
-            BigDecimal creditApply = new BigDecimal(body.get("creditApply").toString());
-            return creditService.apply(awardId, creditApply);
+            return creditService.apply(awardId);
         }
-        // 如果没传 awardId，说明是学生自己填的校外比赛
-        // 如果没传 awardId，说明是学生自己填的校外比赛
-        else {
-            String compName = body.get("compName") != null ? body.get("compName").toString() : "";
-            String awardLevel = body.get("awardLevel") != null ? body.get("awardLevel").toString() : "";
-            String certPath = body.get("certificatePath") != null ? body.get("certificatePath").toString() : "";
-
-            // 接收前端传来的证书时间
-            String certDate = body.get("certDate") != null ? body.get("certDate").toString() : "";
-            if (certDate.isEmpty()) return Result.fail("请选择证书获取时间");
-
-            // 核心防重：查同名比赛 AND 同日期
-            Long duplicate = creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()
-                    .eq(CompCreditApp::getUserId, UserContext.userId())
-                    .like(CompCreditApp::getAuditNote, compName)
-                    .like(CompCreditApp::getAuditNote, certDate) // 同时匹配时间
-                    .notIn(CompCreditApp::getStatus, "REJECTED"));
-
-            if (duplicate > 0) {
-                return Result.fail("您已提交过该竞赛（" + certDate + "获取的证书）的学分申请，请勿重复提交！");
-            }
-
-            CompCreditApp app = new CompCreditApp();
-            app.setUserId(UserContext.userId());
-            app.setCreditApply(new BigDecimal("2.0"));
-            app.setStatus("PENDING_COLLEGE");
-
-            // 存入库的格式：【校外】比赛名 | 等级 | 证书日期:xxxx | 证书路径
-            String note = "【校外】" + compName + " | " + awardLevel + " | 证书日期:" + certDate + " | 证书:" + certPath;
-            app.setAuditNote(note);
-            app.setCreateTime(java.time.LocalDateTime.now());
-            creditMapper.insert(app);
-
-            return Result.ok("校外申请已提交");
-        }
+        String compName = body.get("compName") != null ? body.get("compName").toString() : "";
+        String awardLevel = body.get("awardLevel") != null ? body.get("awardLevel").toString() : "";
+        String certPath = body.get("certificatePath") != null ? body.get("certificatePath").toString() : "";
+        String certDate = body.get("certDate") != null ? body.get("certDate").toString() : "";
+        return creditService.applyExternal(compName, awardLevel, certPath, certDate);
     }
 
     // 3. 我的申请

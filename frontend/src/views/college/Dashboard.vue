@@ -18,6 +18,7 @@
       <h3>快捷入口</h3>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn btn-primary" @click="$router.push('/college/register')">报名审核</button>
+        <button class="btn btn-primary" @click="$router.push('/college/award')">获奖核验</button>
         <button class="btn btn-primary" @click="$router.push('/college/credit')">学分审核</button>
         <button class="btn btn-ghost" @click="$router.push('/college/stats')">本院统计</button>
       </div>

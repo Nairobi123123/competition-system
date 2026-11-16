@@ -28,6 +28,7 @@ public class ReviewService {
         if (!UserContext.is("EXPERT")) return Result.fail("仅评审专家可以查看评审任务");
         List<CompReviewTask> tasks = reviewMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getExpertId, UserContext.userId())
+                .ne(CompReviewTask::getStatus, "VOIDED")
                 .orderByDesc(CompReviewTask::getId));
         return Result.ok(tasks.stream().map(this::taskMap).collect(Collectors.toList()));
     }
@@ -48,7 +49,8 @@ public class ReviewService {
         List<Map<String, Object>> result = new ArrayList<>();
         for (CompWork work : works) {
             long taskCount = reviewMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
-                    .eq(CompReviewTask::getTeamId, work.getTeamId()));
+                    .eq(CompReviewTask::getTeamId, work.getTeamId())
+                    .in(CompReviewTask::getStatus, "PENDING", "COMPLETED"));
             if (taskCount > 0) continue;
             CompTeam team = teamMapper.selectById(work.getTeamId());
             if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
@@ -80,16 +82,23 @@ public class ReviewService {
                 || Objects.equals(expert.getStatus(), 0)) {
             return Result.fail("评审专家不存在或已停用");
         }
-        long exists = reviewMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
+        CompReviewTask existing = reviewMapper.selectOne(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getTeamId, teamId)
-                .eq(CompReviewTask::getExpertId, expertId));
-        if (exists > 0) return Result.fail("该作品已经分配给此专家");
-        CompReviewTask task = new CompReviewTask();
+                .eq(CompReviewTask::getExpertId, expertId)
+                .last("limit 1"));
+        if (existing != null && !"VOIDED".equals(existing.getStatus())) {
+            return Result.fail("该作品已经分配给此专家");
+        }
+        CompReviewTask task = existing == null ? new CompReviewTask() : existing;
         task.setEditionId(team.getEditionId());
         task.setExpertId(expertId);
         task.setTeamId(teamId);
         task.setStatus("PENDING");
-        reviewMapper.insert(task);
+        task.setScore(null);
+        task.setComment(null);
+        task.setSubmitTime(null);
+        if (existing == null) reviewMapper.insert(task);
+        else reviewMapper.updateById(task);
         workflowService.notify(expertId, "新的评审任务",
                 "作品“" + work.getWorkTitle() + "”等待评审", "REVIEW", task.getId());
         workflowService.record("分配评审任务", "REVIEW", task.getId(),

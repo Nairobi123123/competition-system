@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -17,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -40,6 +42,7 @@ public class WorkService {
     @Value("${upload.dir}")
     private String uploadDir;
 
+    @Transactional
     public Result<CompWork> upload(MultipartFile file, Long teamId, String workTitle) throws IOException {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以提交作品");
         CompTeam team = teamMapper.selectById(teamId);
@@ -51,10 +54,10 @@ public class WorkService {
             return Result.fail("您的报名未通过审核，或者还在审核中，暂无法提交作品");
         }
 
-        long reviewCount = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
-                .eq(CompReviewTask::getTeamId, teamId));
-        // 注意：如果是被驳回重交，可能之前已经建了评审任务，这里要防冲突（或者你在打回时就把旧评审任务删了）
-        if (reviewCount > 0 && !"REJECTED".equals(team.getStatus())) {
+        long activeReviewCount = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
+                .eq(CompReviewTask::getTeamId, teamId)
+                .in(CompReviewTask::getStatus, "PENDING", "COMPLETED"));
+        if (activeReviewCount > 0 && !"REJECTED".equals(team.getStatus())) {
             return Result.fail("作品已进入评审，不能继续修改");
         }
 
@@ -87,8 +90,15 @@ public class WorkService {
         if (work.getId() == null) workMapper.insert(work);
         else workMapper.updateById(work);
 
-        // 如果是被打回重新提交的，状态改回待学院审核
         if ("REJECTED".equals(team.getStatus())) {
+            List<CompReviewTask> reviews = reviewTaskMapper.selectList(
+                    new LambdaQueryWrapper<CompReviewTask>()
+                            .eq(CompReviewTask::getTeamId, teamId)
+                            .ne(CompReviewTask::getStatus, "VOIDED"));
+            for (CompReviewTask review : reviews) {
+                review.setStatus("VOIDED");
+                reviewTaskMapper.updateById(review);
+            }
             team.setStatus("PENDING_COLLEGE");
             teamMapper.updateById(team);
         }

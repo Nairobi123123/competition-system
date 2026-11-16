@@ -7,9 +7,12 @@ import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -21,35 +24,90 @@ public class CreditService {
     private final CompAwardMapper awardMapper;
     private final CompUserMapper userMapper;
     private final CompTeamMapper teamMapper;
+    private final CompTeamMemberMapper memberMapper;
     private final CompCreditRuleMapper ruleMapper;
     private final CompEditionMapper editionMapper;
     private final CompetitionMapper competitionMapper;
     private final WorkflowService workflowService;
 
-    // 🔥 修改点1：真正的申请逻辑
-    public Result<?> apply(Long awardId, BigDecimal creditApply) {
+    @Transactional
+    public Result<?> apply(Long awardId) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以申请");
 
         CompAward award = awardMapper.selectById(awardId);
         if (award == null) return Result.fail("获奖记录不存在");
+        if (!"APPROVED".equals(award.getStatus())) return Result.fail("仅已核验获奖可以申请学分");
+        long member = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
+                .eq(CompTeamMember::getTeamId, award.getTeamId())
+                .eq(CompTeamMember::getUserId, UserContext.userId()));
+        if (member == 0) return Result.fail("你不属于该获奖队伍");
 
-        // 查重：该获奖是否已经申请过学分
         long exist = creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()
                 .eq(CompCreditApp::getAwardId, awardId)
-                .eq(CompCreditApp::getUserId, UserContext.userId()));
+                .eq(CompCreditApp::getUserId, UserContext.userId())
+                .ne(CompCreditApp::getStatus, "REJECTED"));
         if (exist > 0) return Result.fail("该获奖已发放或正在申请学分，请勿重复提交");
+
+        CompCreditRule rule = ruleMapper.selectOne(new LambdaQueryWrapper<CompCreditRule>()
+                .eq(CompCreditRule::getAwardLevel, award.getAwardLevel())
+                .last("limit 1"));
+        if (rule == null || rule.getCreditValue() == null) return Result.fail("未配置该获奖等级对应的学分规则");
+        if (exceedsLimit(rule.getCreditValue())) return Result.fail("申请后将超过 15 学分认定上限");
 
         CompCreditApp app = new CompCreditApp();
         app.setAwardId(awardId);
         app.setUserId(UserContext.userId());
         app.setTeamId(award.getTeamId());
-        app.setCreditApply(creditApply);
-        app.setStatus("PENDING_COLLEGE"); // 个人申请必须走学院审核
+        app.setCreditApply(rule.getCreditValue());
+        app.setStatus("PENDING_COLLEGE");
         app.setCreateTime(LocalDateTime.now());
         creditMapper.insert(app);
 
-        workflowService.record("发起学分申请", "CREDIT", app.getId(), "学生发起校外比赛学分申请");
+        workflowService.record("发起学分申请", "CREDIT", app.getId(), "学生基于校内获奖发起学分申请");
         return Result.ok("申请已提交，等待学院审核");
+    }
+
+    @Transactional
+    public Result<?> applyExternal(String compName, String awardLevel, String certificatePath, String certDate) {
+        if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以申请");
+        if (compName == null || compName.isBlank()) return Result.fail("请填写竞赛名称");
+        if (awardLevel == null || awardLevel.isBlank()) return Result.fail("请选择获奖等级");
+        if (certificatePath == null || !certificatePath.startsWith("/uploads/")) {
+            return Result.fail("请先上传有效的证书文件");
+        }
+        if (certDate == null || certDate.isBlank()) return Result.fail("请选择证书获取时间");
+
+        LocalDate parsedDate;
+        try {
+            parsedDate = LocalDate.parse(certDate);
+        } catch (DateTimeParseException e) {
+            return Result.fail("证书获取时间格式不正确");
+        }
+        if (parsedDate.isAfter(LocalDate.now())) return Result.fail("证书获取时间不能晚于今天");
+
+        CompCreditRule rule = ruleMapper.selectOne(new LambdaQueryWrapper<CompCreditRule>()
+                .eq(CompCreditRule::getAwardLevel, awardLevel)
+                .last("limit 1"));
+        if (rule == null || rule.getCreditValue() == null) return Result.fail("该获奖等级尚未配置学分规则");
+        if (exceedsLimit(rule.getCreditValue())) return Result.fail("申请后将超过 15 学分认定上限");
+
+        long duplicate = creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()
+                .eq(CompCreditApp::getUserId, UserContext.userId())
+                .like(CompCreditApp::getAuditNote, compName.trim())
+                .like(CompCreditApp::getAuditNote, certDate)
+                .ne(CompCreditApp::getStatus, "REJECTED"));
+        if (duplicate > 0) return Result.fail("该竞赛和证书日期的申请已经提交");
+
+        CompCreditApp app = new CompCreditApp();
+        app.setUserId(UserContext.userId());
+        app.setCreditApply(rule.getCreditValue());
+        app.setStatus("PENDING_COLLEGE");
+        app.setAuditNote("【校外】" + compName.trim() + " | " + awardLevel
+                + " | 证书日期:" + certDate + " | 证书:" + certificatePath);
+        app.setCreateTime(LocalDateTime.now());
+        creditMapper.insert(app);
+        workflowService.record("发起校外学分申请", "CREDIT", app.getId(), compName.trim());
+        return Result.ok("校外申请已提交");
     }
 
     public Result<?> my() {
@@ -90,6 +148,7 @@ public class CreditService {
                 .collect(Collectors.toList()));
     }
 
+    @Transactional
     public Result<?> auditCollege(Long id, Map<String, String> body) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核学分");
         CompCreditApp credit = creditMapper.selectById(id);
@@ -132,6 +191,7 @@ public class CreditService {
         return Result.ok(withNames(list));
     }
 
+    @Transactional
     public Result<?> auditSchool(Long id, Map<String, String> body) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以终审学分");
         CompCreditApp credit = creditMapper.selectById(id);
@@ -208,5 +268,14 @@ public class CreditService {
 
     private String stringValue(Object value) {
         return value == null ? "" : value.toString().trim();
+    }
+
+    private boolean exceedsLimit(BigDecimal additional) {
+        BigDecimal approved = creditMapper.selectList(new LambdaQueryWrapper<CompCreditApp>()
+                        .eq(CompCreditApp::getUserId, UserContext.userId())
+                        .eq(CompCreditApp::getStatus, "APPROVED"))
+                .stream().map(CompCreditApp::getApprovedCredit)
+                .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return approved.add(additional).compareTo(new BigDecimal("15")) > 0;
     }
 }

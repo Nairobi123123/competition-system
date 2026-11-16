@@ -104,6 +104,7 @@ const roleMap = {
     menus: [
       { path: '/college/dashboard', label: '工作台', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
       { path: '/college/register', label: '报名审核', icon: '<path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>' },
+      { path: '/college/award', label: '获奖核验', icon: '<circle cx="12" cy="9" r="6"/><path d="M9 14.5L8 21l4-2.2L16 21l1-6.5"/>' },
       { path: '/college/credit', label: '学分院级审核', icon: '<path d="M12 2v20M17 6H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6"/>' },
       { path: '/college/fund', label: '经费院级审核', icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>' },
       { path: '/college/stats', label: '本院统计', icon: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>' },
@@ -116,6 +117,7 @@ const roleMap = {
       { path: '/school/contests', label: '竞赛库维护', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/>' },
       { path: '/school/editions', label: '届次与通知', icon: '<path d="M8 2v4M16 2v4M3 9h18M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"/>' },
       { path: '/school/register', label: '校级审核', icon: '<path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>' },
+      { path: '/school/award', label: '获奖复核', icon: '<circle cx="12" cy="9" r="6"/><path d="M9 14.5L8 21l4-2.2L16 21l1-6.5"/>' },
       { path: '/school/credit', label: '学分终审', icon: '<path d="M12 2v20M17 6H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6"/>' },
       { path: '/school/fund', label: '经费终审', icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>' },
       { path: '/school/fund-pay', label: '财务打款结算', icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>' },
