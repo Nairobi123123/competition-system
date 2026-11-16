@@ -51,6 +51,7 @@ public class FundService {
         if (app.getInvoicePath() == null || !app.getInvoicePath().startsWith("/uploads/")) {
             return Result.fail("请先上传有效的发票凭证");
         }
+        if (app.getTeamId() == null) return Result.fail("请选择报销队伍");
 
         CompTeam team = teamMapper.selectById(app.getTeamId());
         if (team == null) return Result.fail("队伍不存在");
@@ -66,20 +67,38 @@ public class FundService {
         } else if (!Objects.equals(team.getTeacherId(), UserContext.userId())) {
             return Result.fail("只能为自己指导的队伍申请经费");
         }
-        long duplicateInvoice = fundMapper.selectCount(new LambdaQueryWrapper<CompFundApp>()
+        CompFundApp existing = fundMapper.selectOne(new LambdaQueryWrapper<CompFundApp>()
                 .eq(CompFundApp::getInvoicePath, app.getInvoicePath())
-                .ne(CompFundApp::getStatus, "REJECTED"));
-        if (duplicateInvoice > 0) return Result.fail("该发票已提交过报销申请");
+                .orderByDesc(CompFundApp::getId)
+                .last("limit 1"));
+        if (existing != null) {
+            if (!Objects.equals(existing.getApplicantId(), UserContext.userId())) {
+                return Result.fail("该发票已被其他申请使用");
+            }
+            if (!"REJECTED".equals(existing.getStatus())) {
+                return Result.fail("该发票已提交过报销申请");
+            }
+        }
 
-        app.setApplicantId(UserContext.userId());
-        app.setTeamName(team.getTeamName());
-        app.setStatus("PENDING_TEACHER");
-        app.setCreateTime(LocalDateTime.now());
-        fundMapper.insert(app);
+        CompFundApp target = existing == null ? app : existing;
+        target.setTeamId(app.getTeamId());
+        target.setFundType(app.getFundType());
+        target.setAmount(app.getAmount());
+        target.setDescription(app.getDescription());
+        target.setInvoicePath(app.getInvoicePath());
+        target.setTeamName(team.getTeamName());
+        target.setApplicantId(UserContext.userId());
+        target.setStatus("PENDING_TEACHER");
+        target.setAuditNote(null);
+        target.setBankName(null);
+        target.setBankAccount(null);
+        target.setCreateTime(LocalDateTime.now());
+        if (existing == null) fundMapper.insert(target);
+        else fundMapper.updateById(target);
 
         // 🔥 通知指导教师
         sendMessage(team.getTeacherId(), "新的经费报销待审批",
-                "您指导的队伍【" + team.getTeamName() + "】提交了一笔 " + app.getAmount() + " 元的报销，请及时登录系统审批。", "FUND");
+                "您指导的队伍【" + team.getTeamName() + "】提交了一笔 " + target.getAmount() + " 元的报销，请及时登录系统审批。", "FUND");
 
         return Result.ok("经费申请已提交，等待指导教师审批");
     }

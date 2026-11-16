@@ -45,13 +45,12 @@ public class WorkService {
     @Transactional
     public Result<CompWork> upload(MultipartFile file, Long teamId, String workTitle) throws IOException {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以提交作品");
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         if (!Objects.equals(team.getLeaderId(), UserContext.userId())) return Result.fail("仅队长可以提交作品");
 
-        // 🔥 修改点 1：放开 REJECTED（被驳回）状态的限制，允许重新提交
-        if (!Set.of("APPROVED", "RECOMMENDED", "REJECTED").contains(team.getStatus())) {
-            return Result.fail("您的报名未通过审核，或者还在审核中，暂无法提交作品");
+        if (!Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) {
+            return Result.fail("报名尚未通过审核，请先完成报名修改和审批");
         }
 
         long activeReviewCount = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
@@ -89,19 +88,6 @@ public class WorkService {
         work.setVersion(work.getVersion() == null ? 1 : work.getVersion() + 1);
         if (work.getId() == null) workMapper.insert(work);
         else workMapper.updateById(work);
-
-        if ("REJECTED".equals(team.getStatus())) {
-            List<CompReviewTask> reviews = reviewTaskMapper.selectList(
-                    new LambdaQueryWrapper<CompReviewTask>()
-                            .eq(CompReviewTask::getTeamId, teamId)
-                            .ne(CompReviewTask::getStatus, "VOIDED"));
-            for (CompReviewTask review : reviews) {
-                review.setStatus("VOIDED");
-                reviewTaskMapper.updateById(review);
-            }
-            team.setStatus("PENDING_COLLEGE");
-            teamMapper.updateById(team);
-        }
 
         // 只发通知给老师，不再自动分配专家！
         if (team.getTeacherId() != null) {

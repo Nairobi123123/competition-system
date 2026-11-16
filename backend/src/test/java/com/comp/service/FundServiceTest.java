@@ -21,6 +21,8 @@ import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -68,6 +70,27 @@ class FundServiceTest {
 
         assertEquals(400, result.getCode());
         assertEquals("只能为自己所在的队伍申请经费", result.getMsg());
+    }
+
+    @Test
+    void rejectedFundApplicationIsReusedWithSameInvoice() {
+        loginStudent();
+        CompFundApp existing = validApplication();
+        existing.setId(8L);
+        existing.setApplicantId(1L);
+        existing.setStatus("REJECTED");
+        existing.setTeamName("旧队伍名称");
+        existing.setInvoicePath("/uploads/certificates/invoice.pdf");
+        when(teamMapper.selectById(9L)).thenReturn(approvedTeam());
+        when(memberMapper.selectCount(any())).thenReturn(1L);
+        when(fundMapper.selectOne(any())).thenReturn(existing);
+
+        Result<?> result = service.apply(validApplication());
+
+        assertEquals(200, result.getCode());
+        assertEquals("PENDING_TEACHER", existing.getStatus());
+        verify(fundMapper).updateById(existing);
+        verify(fundMapper, never()).insert(any());
     }
 
     private CompFundApp validApplication() {

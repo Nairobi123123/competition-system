@@ -181,11 +181,14 @@ public class StudentService {
                 .eq(CompTeamMember::getUserId, UserContext.userId())
                 .eq(CompTeamMember::getStatus, "ACCEPTED"));
         if (member == 0) return Result.fail("你不属于该获奖队伍");
-        long duplicate = creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()
+        CompCreditApp existing = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
                 .eq(CompCreditApp::getAwardId, awardId)
                 .eq(CompCreditApp::getUserId, UserContext.userId())
-                .ne(CompCreditApp::getStatus, "REJECTED"));
-        if (duplicate > 0) return Result.fail("该获奖已经提交过学分申请");
+                .orderByDesc(CompCreditApp::getId)
+                .last("limit 1"));
+        if (existing != null && !"REJECTED".equals(existing.getStatus())) {
+            return Result.fail("该获奖已经提交过学分申请");
+        }
         CompCreditRule rule = creditRulesMapper.selectOne(new LambdaQueryWrapper<CompCreditRule>()
                 .eq(CompCreditRule::getAwardLevel, award.getAwardLevel()).last("limit 1"));
         if (rule == null) return Result.fail("未配置该获奖等级对应的学分规则");
@@ -197,13 +200,18 @@ public class StudentService {
         if (approved.add(rule.getCreditValue()).compareTo(new BigDecimal("15")) > 0) {
             return Result.fail("申请后将超过 15 学分认定上限");
         }
-        CompCreditApp credit = new CompCreditApp();
+        CompCreditApp credit = existing == null ? new CompCreditApp() : existing;
         credit.setAwardId(awardId);
         credit.setTeamId(award.getTeamId());
         credit.setUserId(UserContext.userId());
         credit.setCreditApply(rule.getCreditValue());
         credit.setStatus("PENDING_COLLEGE");
-        creditMapper.insert(credit);
+        credit.setApprovedCredit(null);
+        credit.setCollegeAuditBy(null);
+        credit.setSchoolAuditBy(null);
+        credit.setAuditNote(null);
+        if (existing == null) creditMapper.insert(credit);
+        else creditMapper.updateById(credit);
         workflowService.record("申请学分认定", "CREDIT", credit.getId(), "学生提交学分认定申请");
         return Result.ok(credit);
     }

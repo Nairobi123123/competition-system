@@ -43,11 +43,14 @@ public class CreditService {
                 .eq(CompTeamMember::getStatus, "ACCEPTED"));
         if (member == 0) return Result.fail("你不属于该获奖队伍");
 
-        long exist = creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()
+        CompCreditApp existing = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
                 .eq(CompCreditApp::getAwardId, awardId)
                 .eq(CompCreditApp::getUserId, UserContext.userId())
-                .ne(CompCreditApp::getStatus, "REJECTED"));
-        if (exist > 0) return Result.fail("该获奖已发放或正在申请学分，请勿重复提交");
+                .orderByDesc(CompCreditApp::getId)
+                .last("limit 1"));
+        if (existing != null && !"REJECTED".equals(existing.getStatus())) {
+            return Result.fail("该获奖已发放或正在申请学分，请勿重复提交");
+        }
 
         CompCreditRule rule = ruleMapper.selectOne(new LambdaQueryWrapper<CompCreditRule>()
                 .eq(CompCreditRule::getAwardLevel, award.getAwardLevel())
@@ -55,14 +58,19 @@ public class CreditService {
         if (rule == null || rule.getCreditValue() == null) return Result.fail("未配置该获奖等级对应的学分规则");
         if (exceedsLimit(rule.getCreditValue())) return Result.fail("申请后将超过 15 学分认定上限");
 
-        CompCreditApp app = new CompCreditApp();
+        CompCreditApp app = existing == null ? new CompCreditApp() : existing;
         app.setAwardId(awardId);
         app.setUserId(UserContext.userId());
         app.setTeamId(award.getTeamId());
         app.setCreditApply(rule.getCreditValue());
         app.setStatus("PENDING_COLLEGE");
+        app.setApprovedCredit(null);
+        app.setCollegeAuditBy(null);
+        app.setSchoolAuditBy(null);
+        app.setAuditNote(null);
         app.setCreateTime(LocalDateTime.now());
-        creditMapper.insert(app);
+        if (existing == null) creditMapper.insert(app);
+        else creditMapper.updateById(app);
 
         workflowService.record("发起学分申请", "CREDIT", app.getId(), "学生基于校内获奖发起学分申请");
         return Result.ok("申请已提交，等待学院审核");

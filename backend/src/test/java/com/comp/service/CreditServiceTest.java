@@ -76,7 +76,7 @@ class CreditServiceTest {
         loginStudent();
         when(awardMapper.selectById(5L)).thenReturn(approvedAward());
         when(memberMapper.selectCount(any())).thenReturn(1L);
-        when(creditMapper.selectCount(any())).thenReturn(0L);
+        when(creditMapper.selectOne(any())).thenReturn(null);
         when(ruleMapper.selectOne(any())).thenReturn(rule("3.0"));
         when(creditMapper.selectList(any())).thenReturn(List.of());
 
@@ -88,6 +88,29 @@ class CreditServiceTest {
         assertEquals(new BigDecimal("3.0"), captor.getValue().getCreditApply());
         assertEquals("PENDING_COLLEGE", captor.getValue().getStatus());
         assertNotEquals(new BigDecimal("99"), captor.getValue().getCreditApply());
+    }
+
+    @Test
+    void rejectedCreditApplicationIsReusedInsteadOfDuplicated() {
+        loginStudent();
+        CompCreditApp rejected = new CompCreditApp();
+        rejected.setId(7L);
+        rejected.setAwardId(5L);
+        rejected.setUserId(1L);
+        rejected.setStatus("REJECTED");
+        when(awardMapper.selectById(5L)).thenReturn(approvedAward());
+        when(memberMapper.selectCount(any())).thenReturn(1L);
+        when(creditMapper.selectOne(any())).thenReturn(rejected);
+        when(ruleMapper.selectOne(any())).thenReturn(rule("3.0"));
+        when(creditMapper.selectList(any())).thenReturn(List.of());
+
+        Result<?> result = service.apply(5L);
+
+        assertEquals(200, result.getCode());
+        assertEquals(7L, rejected.getId());
+        assertEquals("PENDING_COLLEGE", rejected.getStatus());
+        verify(creditMapper).updateById(rejected);
+        verify(creditMapper, org.mockito.Mockito.never()).insert(any());
     }
 
     private CompAward approvedAward() {
