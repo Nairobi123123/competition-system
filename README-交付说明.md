@@ -51,6 +51,7 @@ mvn spring-boot:run
 
 ```powershell
 mysql -u root -p < sql/migrations/2026-11-16_hardening.sql
+mysql -u root -p < sql/migrations/2026-11-16_team_registration.sql
 ```
 
 ## 启动前端

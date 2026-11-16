@@ -77,6 +77,7 @@ CREATE TABLE comp_edition (
   register_start DATETIME COMMENT '报名开始',
   register_end    DATETIME COMMENT '报名截止',
   work_end        DATETIME COMMENT '作品提交截止',
+  min_team_size   INT DEFAULT 1 COMMENT '队伍最少人数',
   max_team_size   INT DEFAULT 3 COMMENT '队伍最大人数',
   is_team         TINYINT DEFAULT 1 COMMENT '1团队赛 0个人赛',
   budget          DECIMAL(10,2) DEFAULT 10000.00 COMMENT '该届次总经费预算',
@@ -106,8 +107,8 @@ CREATE TABLE comp_team (
   team_name       VARCHAR(64) NOT NULL,
   leader_id       BIGINT NOT NULL COMMENT '队长用户ID',
   college_id      BIGINT NOT NULL COMMENT '所属学院(队长所在学院)',
-  status          VARCHAR(16) DEFAULT 'PENDING_TEACHER'
-                  COMMENT 'PENDING_TEACHER待老师确认/PENDING_COLLEGE待学院审核/APPROVED已通过/REJECTED已驳回/CANCELED已取消',
+  status          VARCHAR(16) DEFAULT 'PENDING_MEMBER'
+                  COMMENT 'PENDING_MEMBER组队中/PENDING_TEACHER待老师确认/PENDING_COLLEGE待学院审核/APPROVED已通过/RECOMMENDED已推荐/REJECTED已驳回/CANCELED已取消',
   reject_reason   VARCHAR(255),
   teacher_id      BIGINT COMMENT '指导教师用户ID',
   teacher_confirm TINYINT DEFAULT 0 COMMENT '教师是否确认 0否 1是',
@@ -119,11 +120,22 @@ CREATE TABLE comp_team (
 CREATE TABLE comp_team_member (
   id          BIGINT PRIMARY KEY AUTO_INCREMENT,
   team_id     BIGINT NOT NULL,
+  edition_id  BIGINT NOT NULL,
   user_id     BIGINT NOT NULL,
   role_in_team VARCHAR(16) DEFAULT 'MEMBER' COMMENT 'LEADER/MEMBER',
+  status      VARCHAR(16) NOT NULL DEFAULT 'ACCEPTED'
+              COMMENT 'PENDING待接受/ACCEPTED已接受/REJECTED已拒绝/REMOVED已移除/CANCELED已取消',
+  invite_by   BIGINT,
+  member_rank INT NOT NULL DEFAULT 1 COMMENT '成员排名，从1开始',
   credit_ratio DECIMAL(5,2) DEFAULT 1.00 COMMENT '学分分配比例(队长可配)',
+  invite_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  respond_time DATETIME,
   join_time    DATETIME DEFAULT CURRENT_TIMESTAMP,
+  active_edition_id BIGINT GENERATED ALWAYS AS (
+    CASE WHEN status IN ('PENDING', 'ACCEPTED') THEN edition_id ELSE NULL END
+  ) STORED,
   UNIQUE KEY uk_team_user (team_id, user_id),
+  UNIQUE KEY uk_member_active_edition (user_id, active_edition_id),
   KEY idx_member_user (user_id)
 ) COMMENT='队伍成员';
 
@@ -297,10 +309,10 @@ INSERT INTO competition (id, name, category, level, organizer, description, stat
                                                                                         (3,'校级大学生程序设计竞赛','学科','校级','福州信息工程学院教务处','校内选拔赛，优秀者推荐参加省级比赛','PUBLISHED');
 
 -- 届次（🔥 这里给校赛的预算设成 500 元，方便演示超支拦截）
-INSERT INTO comp_edition (id, competition_id, year, edition_name, register_start, register_end, work_end, max_team_size, is_team, budget, status) VALUES
-                                                                                                                                                      (1,1,'2026','第十八届蓝桥杯','2026-10-20 00:00:00','2026-12-31 23:59:59',NULL,1,0, 10000.00, 'REGISTERING'),
-                                                                                                                                                      (2,2,'2026','2026年中国大学生计算机设计大赛','2026-11-01 00:00:00','2026-12-31 23:59:59','2027-03-01 23:59:59',3,1, 20000.00, 'REGISTERING'),
-                                                                                                                                                      (3,3,'2026','2026年校程序设计竞赛','2026-09-01 00:00:00','2026-09-30 23:59:59','2026-10-15 23:59:59',3,1, 500.00, 'ENDED');
+INSERT INTO comp_edition (id, competition_id, year, edition_name, register_start, register_end, work_end, min_team_size, max_team_size, is_team, budget, status) VALUES
+                                                                                                                                                      (1,1,'2026','第十八届蓝桥杯','2026-10-20 00:00:00','2026-12-31 23:59:59',NULL,1,1,0, 10000.00, 'REGISTERING'),
+                                                                                                                                                      (2,2,'2026','2026年中国大学生计算机设计大赛','2026-11-01 00:00:00','2026-12-31 23:59:59','2027-03-01 23:59:59',2,3,1, 20000.00, 'REGISTERING'),
+                                                                                                                                                      (3,3,'2026','2026年校程序设计竞赛','2026-09-01 00:00:00','2026-09-30 23:59:59','2026-10-15 23:59:59',1,3,1, 500.00, 'ENDED');
 
 -- 通知
 INSERT INTO comp_notice (edition_id, title, content, publisher_id) VALUES
@@ -325,16 +337,18 @@ INSERT INTO comp_credit_rule (award_level, credit_value, remark) VALUES
 -- 1. 代码战神队（用于分配专家和报销）
 INSERT INTO comp_team (id, edition_id, team_name, leader_id, college_id, status, teacher_id, teacher_confirm) VALUES
     (1, 3, '代码战神队', 1, 1, 'APPROVED', 10, 1);
-INSERT INTO comp_team_member (team_id, user_id, role_in_team, credit_ratio) VALUES
-                                                                                (1, 1, 'LEADER', 1.00), (1, 2, 'MEMBER', 1.00), (1, 3, 'MEMBER', 1.00);
+INSERT INTO comp_team_member (team_id, edition_id, user_id, role_in_team, status, invite_by, member_rank, credit_ratio, respond_time) VALUES
+    (1, 3, 1, 'LEADER', 'ACCEPTED', 1, 1, 1.00, NOW()),
+    (1, 3, 2, 'MEMBER', 'ACCEPTED', 1, 2, 1.00, NOW()),
+    (1, 3, 3, 'MEMBER', 'ACCEPTED', 1, 3, 1.00, NOW());
 INSERT INTO comp_work (team_id, work_title, file_name, file_path, submit_time, version) VALUES
     (1, '校园二手交易平台设计与实现', 'final.zip', 'works/demo.pdf', '2026-10-10 14:30:00', 1);
 
 -- 2. 算法梦之队（用于演示登记获奖）
 INSERT INTO comp_team (id, edition_id, team_name, leader_id, college_id, status, teacher_id, teacher_confirm) VALUES
     (2, 3, '算法梦之队', 4, 2, 'APPROVED', 11, 1);
-INSERT INTO comp_team_member (team_id, user_id, role_in_team, credit_ratio) VALUES
-    (2, 4, 'LEADER', 1.00);
+INSERT INTO comp_team_member (team_id, edition_id, user_id, role_in_team, status, invite_by, member_rank, credit_ratio, respond_time) VALUES
+    (2, 3, 4, 'LEADER', 'ACCEPTED', 4, 1, 1.00, NOW());
 INSERT INTO comp_work (team_id, work_title, file_name, file_path, submit_time, version) VALUES
     (2, '智能推荐算法设计', '论文.pdf', 'works/demo2.pdf', '2026-10-11 10:00:00', 1);
 INSERT INTO comp_review_task (edition_id, expert_id, team_id, status, score, comment, submit_time) VALUES
