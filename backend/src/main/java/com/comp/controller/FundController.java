@@ -37,6 +37,7 @@ public class FundController {
     // 4. 教师审核
     @PostMapping("/{id}/audit-teacher")
     public Result<?> auditTeacher(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        if (body.get("pass") == null) return Result.fail("请选择审批结果");
         boolean pass = Boolean.parseBoolean(body.get("pass").toString());
         String note = body.get("note") == null ? "" : body.get("note").toString();
         return fundService.auditTeacher(id, pass, note);
@@ -51,6 +52,7 @@ public class FundController {
     // 6. 学院审核
     @PostMapping("/{id}/audit-college")
     public Result<?> auditCollege(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        if (body.get("pass") == null) return Result.fail("请选择审批结果");
         boolean pass = Boolean.parseBoolean(body.get("pass").toString());
         String note = body.get("note") == null ? "" : body.get("note").toString();
         return fundService.auditCollege(id, pass, note);
@@ -65,6 +67,7 @@ public class FundController {
     // 8. 学校终审
     @PostMapping("/{id}/audit-school")
     public Result<?> auditSchool(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        if (body.get("pass") == null) return Result.fail("请选择审批结果");
         boolean pass = Boolean.parseBoolean(body.get("pass").toString());
         String note = body.get("note") == null ? "" : body.get("note").toString();
         return fundService.auditSchool(id, pass, note);

@@ -7,14 +7,17 @@ import com.comp.entity.CompEdition;
 import com.comp.entity.CompFundApp;
 import com.comp.entity.CompMessage;
 import com.comp.entity.CompTeam;
+import com.comp.entity.CompTeamMember;
 import com.comp.entity.CompUser;
 import com.comp.mapper.CompEditionMapper;
 import com.comp.mapper.CompFundAppMapper;
 import com.comp.mapper.CompMessageMapper;
 import com.comp.mapper.CompTeamMapper;
+import com.comp.mapper.CompTeamMemberMapper;
 import com.comp.mapper.CompUserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -27,17 +30,46 @@ public class FundService {
     private final CompFundAppMapper fundMapper;
     private final CompTeamMapper teamMapper;
     private final CompUserMapper userMapper;
+    private final CompTeamMemberMapper memberMapper;
     private final CompEditionMapper editionMapper;
     private final CompMessageMapper messageMapper; // 🔥 补上这个注入
 
-    // 1. 学生/教师发起报销申请
+    @Transactional
     public Result<?> apply(CompFundApp app) {
         if (!UserContext.is("STUDENT", "TEACHER")) return Result.fail("仅学生或教师可以申请经费");
+        if (app.getAmount() == null || app.getAmount().compareTo(java.math.BigDecimal.ZERO) <= 0) {
+            return Result.fail("报销金额必须大于 0");
+        }
+        if (app.getDescription() == null || app.getDescription().isBlank()) {
+            return Result.fail("请填写费用说明");
+        }
+        if (app.getDescription().length() > 255) return Result.fail("费用说明不能超过 255 个字符");
+        if (app.getFundType() == null || !Set.of("报名费", "交通费", "住宿费", "资料费", "其他")
+                .contains(app.getFundType())) {
+            return Result.fail("费用类型不正确");
+        }
+        if (app.getInvoicePath() == null || !app.getInvoicePath().startsWith("/uploads/")) {
+            return Result.fail("请先上传有效的发票凭证");
+        }
+
         CompTeam team = teamMapper.selectById(app.getTeamId());
         if (team == null) return Result.fail("队伍不存在");
         if (!"APPROVED".equals(team.getStatus()) && !"RECOMMENDED".equals(team.getStatus())) {
             return Result.fail("该队伍尚未通过学院审核，无法报销");
         }
+        if (UserContext.is("STUDENT")) {
+            long member = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
+                    .eq(CompTeamMember::getTeamId, team.getId())
+                    .eq(CompTeamMember::getUserId, UserContext.userId()));
+            if (member == 0) return Result.fail("只能为自己所在的队伍申请经费");
+        } else if (!Objects.equals(team.getTeacherId(), UserContext.userId())) {
+            return Result.fail("只能为自己指导的队伍申请经费");
+        }
+        long duplicateInvoice = fundMapper.selectCount(new LambdaQueryWrapper<CompFundApp>()
+                .eq(CompFundApp::getInvoicePath, app.getInvoicePath())
+                .ne(CompFundApp::getStatus, "REJECTED"));
+        if (duplicateInvoice > 0) return Result.fail("该发票已提交过报销申请");
+
         app.setApplicantId(UserContext.userId());
         app.setTeamName(team.getTeamName());
         app.setStatus("PENDING_TEACHER");
@@ -72,7 +104,7 @@ public class FundService {
                 .map(this::buildFundMap).collect(Collectors.toList()));
     }
 
-    // 4. 教师审核
+    @Transactional
     public Result<?> auditTeacher(Long id, boolean pass, String note) {
         if (!UserContext.is("TEACHER")) return Result.fail("无权限");
         CompFundApp app = fundMapper.selectById(id);
@@ -108,7 +140,7 @@ public class FundService {
                 .map(this::buildFundMap).collect(Collectors.toList()));
     }
 
-    // 6. 学院审核
+    @Transactional
     public Result<?> auditCollege(Long id, boolean pass, String note) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("无权限");
         CompFundApp app = fundMapper.selectById(id);
@@ -137,7 +169,7 @@ public class FundService {
         return Result.ok(list.stream().map(this::buildFundMap).collect(Collectors.toList()));
     }
 
-    // 8. 学校终审（带预算拦截）
+    @Transactional
     public Result<?> auditSchool(Long id, boolean pass, String note) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("无权限");
         CompFundApp app = fundMapper.selectById(id);
@@ -146,7 +178,7 @@ public class FundService {
         if (pass) {
             CompTeam team = teamMapper.selectById(app.getTeamId());
             if (team == null) return Result.fail("队伍不存在");
-            CompEdition edition = editionMapper.selectById(team.getEditionId());
+            CompEdition edition = editionMapper.selectByIdForUpdate(team.getEditionId());
             java.math.BigDecimal budget = (edition != null && edition.getBudget() != null) ? edition.getBudget() : new java.math.BigDecimal("10000.00");
 
             List<CompFundApp> approvedList = fundMapper.selectList(new LambdaQueryWrapper<CompFundApp>()
@@ -175,15 +207,20 @@ public class FundService {
         return Result.ok(pass ? "终审已通过，财务可打款" : "已驳回");
     }
 
-    // 9. 学生填写打款账户
+    @Transactional
     public Result<?> updateBankInfo(Long id, String bankName, String bankAccount) {
         CompFundApp app = fundMapper.selectById(id);
         if (app == null) return Result.fail("记录不存在");
         if (!Objects.equals(app.getApplicantId(), UserContext.userId())) return Result.fail("只能修改自己的申请");
         if (!"APPROVED".equals(app.getStatus())) return Result.fail("只有在学校终审通过后才能填写账户");
+        if (bankName == null || bankName.isBlank() || bankName.length() > 64) {
+            return Result.fail("请填写有效的开户行");
+        }
+        String normalizedAccount = bankAccount == null ? "" : bankAccount.replace(" ", "");
+        if (!normalizedAccount.matches("\\d{8,32}")) return Result.fail("请填写有效的银行卡号");
 
-        app.setBankName(bankName);
-        app.setBankAccount(bankAccount);
+        app.setBankName(bankName.trim());
+        app.setBankAccount(normalizedAccount);
         // 清除之前的打回备注
         if (app.getAuditNote() != null && app.getAuditNote().contains("打回")) {
             app.setAuditNote("");
@@ -237,7 +274,7 @@ public class FundService {
         return row;
     }
 
-    // 11. 打回学生的账户信息
+    @Transactional
     public Result<?> rejectBankInfo(Long id) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("无权限");
         CompFundApp app = fundMapper.selectById(id);
