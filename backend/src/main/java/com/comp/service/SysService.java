@@ -76,6 +76,10 @@ public class SysService {
                 && user.getCollegeId() == null) {
             return Result.fail("该角色必须绑定所属学院");
         }
+        if ("STUDENT".equals(user.getUserType())
+                && (user.getGrade() == null || user.getGrade().isBlank())) {
+            return Result.fail("学生账号必须填写年级");
+        }
         String initialPassword = user.getPassword() == null || user.getPassword().isBlank()
                 ? "1234" : user.getPassword();
         if (initialPassword.length() < 4 || initialPassword.length() > 32) {

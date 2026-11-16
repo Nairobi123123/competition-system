@@ -71,6 +71,21 @@ public class CompetitionController {
     public Result<CompEdition> saveEdition(@RequestBody CompEdition edition) {
         return competitionService.saveEdition(edition);
     }
+
+    @GetMapping("/eligibility-options")
+    public Result<Map<String, Object>> eligibilityOptions() {
+        return competitionService.eligibilityOptions();
+    }
+
+    @GetMapping("/edition/{id}/rules")
+    public Result<Map<String, Object>> editionRules(@PathVariable Long id) {
+        return competitionService.editionRules(id);
+    }
+
+    @PostMapping("/edition/{id}/rules")
+    public Result<?> saveEditionRules(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        return competitionService.saveEditionRules(id, body);
+    }
     /**
      * 删除竞赛
      */

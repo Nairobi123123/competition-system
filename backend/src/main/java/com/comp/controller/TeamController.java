@@ -91,6 +91,11 @@ public class TeamController {
         return teamService.pendingCollege();
     }
 
+    @GetMapping("/college-quota")
+    public Result<List<Map<String, Object>>> collegeQuota() {
+        return teamService.collegeQuota();
+    }
+
     @GetMapping("/approved")
     public Result<List<Map<String, Object>>> approved() {
         return teamService.approved();

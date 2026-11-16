@@ -26,6 +26,8 @@ public class CompEdition {
     private Integer maxTeamSize;
     private Integer isTeam;
     private Integer reviewExpertCount;
+    private Integer crossCollegeAllowed;
+    private Integer maxCompetitionsPerStudent;
     private String status;
     private LocalDateTime createTime;
 }

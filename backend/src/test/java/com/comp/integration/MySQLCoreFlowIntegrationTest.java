@@ -93,6 +93,8 @@ class MySQLCoreFlowIntegrationTest {
     void completeRoleFlowFromRegistrationToCreditsAndFunds() throws Exception {
         String student1 = login("2023001");
         String student2 = login("2023002");
+        String student3 = login("2023003");
+        String student4 = login("2023004");
         String teacher = login("t001");
         String college = login("c001");
         String school = login("s001");
@@ -250,6 +252,57 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals(fundId, fundsAfterRetry.path("data").get(0).path("id").asLong());
         assertEquals("PENDING_TEACHER", fundsAfterRetry.path("data").get(0).path("status").asText());
 
+        JsonNode secondTeamCreated = postJson("/api/team", student3, Map.of(
+                "editionId", 2,
+                "teamName", "资格名额测试队",
+                "teacherId", 10,
+                "memberIds", List.of()
+        ));
+        assertSuccess(secondTeamCreated);
+        long secondTeamId = secondTeamCreated.path("data").path("team").path("id").asLong();
+        JsonNode crossCollegeRejected = postJson("/api/team/" + secondTeamId + "/add-member",
+                student3, Map.of("userId", 4));
+        assertEquals(400, crossCollegeRejected.path("code").asInt());
+        assertEquals("该届次不允许跨学院组队", crossCollegeRejected.path("msg").asText());
+
+        assertSuccess(postJson("/api/competition/edition/2/rules", school, Map.of(
+                "crossCollegeAllowed", true,
+                "maxCompetitionsPerStudent", 0,
+                "eligibleCollegeIds", List.of(1, 2),
+                "eligibleMajors", List.of("软件工程"),
+                "eligibleGrades", List.of("2023"),
+                "quotas", Map.of("1", 1, "2", 5)
+        )));
+        JsonNode majorRejected = postJson("/api/team/" + secondTeamId + "/add-member",
+                student3, Map.of("userId", 4));
+        assertEquals(400, majorRejected.path("code").asInt());
+        assertTrue(majorRejected.path("msg").asText().contains("专业不符合"));
+
+        assertSuccess(postJson("/api/competition/edition/2/rules", school, Map.of(
+                "crossCollegeAllowed", true,
+                "maxCompetitionsPerStudent", 0,
+                "eligibleCollegeIds", List.of(1, 2),
+                "eligibleMajors", List.of("软件工程", "计算机科学与技术"),
+                "eligibleGrades", List.of("2023"),
+                "quotas", Map.of("1", 1, "2", 5)
+        )));
+        assertSuccess(postJson("/api/team/" + secondTeamId + "/add-member",
+                student3, Map.of("userId", 4)));
+        assertSuccess(postJson("/api/team/" + secondTeamId + "/invitation",
+                student4, Map.of("accept", true)));
+        assertSuccess(postJson("/api/team/" + secondTeamId + "/confirm-teacher",
+                teacher, Map.of("agree", "true")));
+        JsonNode quotaRejected = postJson("/api/team/" + secondTeamId + "/audit-college",
+                college, Map.of("pass", "true", "reason", "学院通过"));
+        assertEquals(400, quotaRejected.path("code").asInt());
+        assertTrue(quotaRejected.path("msg").asText().contains("名额已用完"));
+
+        JsonNode quotas = getJson("/api/team/college-quota", college);
+        JsonNode quotaRow = findTeamByEdition(quotas.path("data"), 2);
+        assertEquals(1, quotaRow.path("used").asInt());
+        assertEquals(1, quotaRow.path("quota").asInt());
+        assertEquals(0, quotaRow.path("remaining").asInt());
+
         JsonNode users = getJson("/api/sys/users", sysAdmin);
         assertSuccess(users);
         assertFalse(users.path("data").get(0).has("password"));
@@ -343,6 +396,13 @@ class MySQLCoreFlowIntegrationTest {
     private JsonNode findTeam(JsonNode rows, long teamId) {
         for (JsonNode row : rows) {
             if (row.path("teamId").asLong() == teamId) return row;
+        }
+        return objectMapper.createObjectNode();
+    }
+
+    private JsonNode findTeamByEdition(JsonNode rows, long editionId) {
+        for (JsonNode row : rows) {
+            if (row.path("editionId").asLong() == editionId) return row;
         }
         return objectMapper.createObjectNode();
     }

@@ -27,6 +27,8 @@ public class TeamService {
     private final WorkflowService workflowService;
     private final CompetitionMapper competitionMapper;
     private final TeamAccessService teamAccessService;
+    private final CompEditionScopeMapper editionScopeMapper;
+    private final CompEditionQuotaMapper editionQuotaMapper;
 
     @Transactional
     public Result<Map<String, Object>> create(Map<String, Object> body) {
@@ -52,6 +54,8 @@ public class TeamService {
                 || Objects.equals(teacher.getStatus(), 0)) {
             return Result.fail("指导教师不存在或已停用");
         }
+        String leaderEligibility = validateEditionEligibility(student, edition, null, null);
+        if (leaderEligibility != null) return Result.fail(leaderEligibility);
         if (existingRegistration(userId, editionId) != null) return Result.fail("你已报名该届次，不能重复报名");
 
         LinkedHashSet<Long> memberIds = numberList(body.get("memberIds"));
@@ -177,6 +181,11 @@ public class TeamService {
         LocalDateTime now = LocalDateTime.now();
         member.setRespondTime(now);
         if (accept) {
+            CompUser student = userMapper.selectById(UserContext.userId());
+            CompEdition edition = editionMapper.selectById(team.getEditionId());
+            String eligibility = student == null || edition == null ? "学生或届次信息不存在"
+                    : validateEditionEligibility(student, edition, team.getCollegeId(), teamId);
+            if (eligibility != null) return Result.fail(eligibility);
             CompTeam registered = existingRegistration(UserContext.userId(), team.getEditionId(), teamId);
             if (registered != null) return Result.fail("你已在该届次的其他队伍中，不能重复加入");
             member.setStatus("ACCEPTED");
@@ -202,14 +211,21 @@ public class TeamService {
     public Result<List<UserView>> searchStudent(String keyword, Long editionId) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以搜索队友");
         CompUser student = userMapper.selectById(UserContext.userId());
-        List<CompUser> list = userMapper.selectList(new LambdaQueryWrapper<CompUser>()
+        CompEdition edition = editionId == null ? null : editionMapper.selectById(editionId);
+        boolean crossCollege = edition != null && Objects.equals(edition.getCrossCollegeAllowed(), 1);
+        LambdaQueryWrapper<CompUser> query = new LambdaQueryWrapper<CompUser>()
                 .eq(CompUser::getUserType, "STUDENT")
-                .eq(CompUser::getCollegeId, student == null ? null : student.getCollegeId())
+                .eq(!crossCollege, CompUser::getCollegeId, student == null ? null : student.getCollegeId())
                 .eq(CompUser::getStatus, 1)
                 .ne(CompUser::getId, UserContext.userId())
                 .and(w -> w.like(CompUser::getUsername, keyword).or().like(CompUser::getRealName, keyword))
-                .last("limit 10"));
-        if (editionId != null) list.removeIf(item -> existingRegistration(item.getId(), editionId) != null);
+                .last(crossCollege ? "limit 50" : "limit 10");
+        List<CompUser> list = userMapper.selectList(query);
+        if (edition != null) {
+            Long leaderCollegeId = student == null ? null : student.getCollegeId();
+            list.removeIf(item -> validateEditionEligibility(item, edition, leaderCollegeId, null) != null);
+            list = list.stream().limit(10).toList();
+        }
         return Result.ok(list.stream().map(UserView::from).collect(Collectors.toList()));
     }
 
@@ -295,6 +311,10 @@ public class TeamService {
 
         CompEdition edition = editionMapper.selectById(team.getEditionId());
         if (edition == null || !registrationOpen(edition)) return Result.fail("当前不在该竞赛的报名时间内");
+        CompUser leader = userMapper.selectById(team.getLeaderId());
+        String leaderEligibility = leader == null ? "队长信息不存在"
+                : validateEditionEligibility(leader, edition, null, teamId);
+        if (leaderEligibility != null) return Result.fail(leaderEligibility);
         String teamName = stringValue(body.get("teamName"));
         Long teacherId = longValue(body.get("teacherId"));
         if (teamName.isBlank()) return Result.fail("请填写队伍名称");
@@ -472,6 +492,35 @@ public class TeamService {
                 .orderByDesc(CompTeam::getId))));
     }
 
+    public Result<List<Map<String, Object>>> collegeQuota() {
+        if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以查看本院名额");
+        CompUser admin = userMapper.selectById(UserContext.userId());
+        if (admin == null || admin.getCollegeId() == null) return Result.fail("学院管理员未绑定学院");
+        List<CompEditionQuota> quotas = editionQuotaMapper.selectList(
+                new LambdaQueryWrapper<CompEditionQuota>()
+                        .eq(CompEditionQuota::getCollegeId, admin.getCollegeId())
+                        .orderByAsc(CompEditionQuota::getEditionId));
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (CompEditionQuota quota : quotas) {
+            CompEdition edition = editionMapper.selectById(quota.getEditionId());
+            if (edition == null) continue;
+            Competition competition = competitionMapper.selectById(edition.getCompetitionId());
+            long used = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
+                    .eq(CompTeam::getEditionId, edition.getId())
+                    .eq(CompTeam::getCollegeId, admin.getCollegeId())
+                    .in(CompTeam::getStatus, "APPROVED", "RECOMMENDED"));
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("editionId", edition.getId());
+            row.put("editionName", edition.getEditionName());
+            row.put("competitionName", competition == null ? "" : competition.getName());
+            row.put("quota", quota.getQuota());
+            row.put("used", used);
+            row.put("remaining", Math.max(0, quota.getQuota() - used));
+            result.add(row);
+        }
+        return Result.ok(result);
+    }
+
     public Result<List<Map<String, Object>>> approved() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看推荐审核");
         return Result.ok(teamWithNames(teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
@@ -507,6 +556,10 @@ public class TeamService {
         }
         if (!"PENDING_COLLEGE".equals(team.getStatus())) return Result.fail("该队伍当前不在学院审核环节");
         boolean pass = "true".equals(body.get("pass"));
+        if (pass) {
+            String quotaError = enforceCollegeQuota(team);
+            if (quotaError != null) return Result.fail(quotaError);
+        }
         team.setStatus(pass ? "APPROVED" : "REJECTED");
         if (!pass) team.setRejectReason("学院审核不通过：" + body.getOrDefault("reason", "请补充报名材料"));
         teamMapper.updateById(team);
@@ -593,9 +646,80 @@ public class TeamService {
                 || Objects.equals(student.getStatus(), 0)) {
             return "队员不存在或已停用";
         }
-        if (!Objects.equals(student.getCollegeId(), collegeId)) return "暂不支持跨学院组队";
+        CompEdition edition = editionMapper.selectById(editionId);
+        if (edition == null) return "竞赛届次不存在";
+        String eligibility = validateEditionEligibility(student, edition, collegeId, excludeTeamId);
+        if (eligibility != null) return eligibility;
         if (existingRegistration(userId, editionId, excludeTeamId) != null) {
             return student.getRealName() + " 已报名该届次";
+        }
+        return null;
+    }
+
+    private String validateEditionEligibility(CompUser student, CompEdition edition,
+                                              Long leaderCollegeId, Long excludeTeamId) {
+        boolean crossCollege = Objects.equals(edition.getCrossCollegeAllowed(), 1);
+        if (!crossCollege && leaderCollegeId != null
+                && !Objects.equals(student.getCollegeId(), leaderCollegeId)) {
+            return "该届次不允许跨学院组队";
+        }
+        List<CompEditionScope> scopes = editionScopeMapper.selectList(
+                new LambdaQueryWrapper<CompEditionScope>()
+                        .eq(CompEditionScope::getEditionId, edition.getId()));
+        Set<String> colleges = scopeValues(scopes, "COLLEGE");
+        Set<String> majors = scopeValues(scopes, "MAJOR");
+        Set<String> grades = scopeValues(scopes, "GRADE");
+        if (!colleges.isEmpty()
+                && (student.getCollegeId() == null
+                || !colleges.contains(String.valueOf(student.getCollegeId())))) {
+            return student.getRealName() + " 所在学院不符合该届次参赛范围";
+        }
+        if (!majors.isEmpty() && (student.getMajor() == null || !majors.contains(student.getMajor()))) {
+            return student.getRealName() + " 所学专业不符合该届次参赛范围";
+        }
+        if (!grades.isEmpty() && (student.getGrade() == null || !grades.contains(student.getGrade()))) {
+            return student.getRealName() + " 所在年级不符合该届次参赛范围";
+        }
+        int maxCompetitions = edition.getMaxCompetitionsPerStudent() == null
+                ? 0 : edition.getMaxCompetitionsPerStudent();
+        if (maxCompetitions > 0
+                && activeCompetitionCount(student.getId(), excludeTeamId) >= maxCompetitions) {
+            return student.getRealName() + " 已达到同时参赛数量上限";
+        }
+        return null;
+    }
+
+    private Set<String> scopeValues(List<CompEditionScope> scopes, String type) {
+        return scopes.stream().filter(scope -> type.equals(scope.getScopeType()))
+                .map(CompEditionScope::getScopeValue).collect(Collectors.toSet());
+    }
+
+    private long activeCompetitionCount(Long userId, Long excludeTeamId) {
+        List<CompTeamMember> memberships = memberMapper.selectList(
+                new LambdaQueryWrapper<CompTeamMember>()
+                        .eq(CompTeamMember::getUserId, userId)
+                        .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
+        Set<Long> editions = new HashSet<>();
+        for (CompTeamMember membership : memberships) {
+            if (Objects.equals(membership.getTeamId(), excludeTeamId)) continue;
+            CompTeam team = teamMapper.selectById(membership.getTeamId());
+            if (team != null && !Set.of("CANCELED", "REJECTED").contains(team.getStatus())) {
+                editions.add(team.getEditionId());
+            }
+        }
+        return editions.size();
+    }
+
+    private String enforceCollegeQuota(CompTeam team) {
+        CompEditionQuota quota = editionQuotaMapper.selectForUpdate(
+                team.getEditionId(), team.getCollegeId());
+        if (quota == null) return null;
+        long used = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
+                .eq(CompTeam::getEditionId, team.getEditionId())
+                .eq(CompTeam::getCollegeId, team.getCollegeId())
+                .in(CompTeam::getStatus, "APPROVED", "RECOMMENDED"));
+        if (used >= quota.getQuota()) {
+            return "本学院推荐名额已用完（已用 " + used + " / " + quota.getQuota() + "）";
         }
         return null;
     }

@@ -4,15 +4,24 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
 import com.comp.entity.CompEdition;
+import com.comp.entity.CompEditionQuota;
+import com.comp.entity.CompEditionScope;
 import com.comp.entity.CompTeam;
 import com.comp.entity.CompTeamMember;
+import com.comp.entity.CompUser;
 import com.comp.entity.Competition;
+import com.comp.mapper.CompCollegeMapper;
 import com.comp.mapper.CompEditionMapper;
+import com.comp.mapper.CompEditionQuotaMapper;
+import com.comp.mapper.CompEditionScopeMapper;
+import com.comp.mapper.CompMajorMapper;
 import com.comp.mapper.CompTeamMapper;
 import com.comp.mapper.CompTeamMemberMapper;
+import com.comp.mapper.CompUserMapper;
 import com.comp.mapper.CompetitionMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -25,6 +34,11 @@ public class CompetitionService {
     private final CompEditionMapper editionMapper;
     private final CompTeamMapper teamMapper;
     private final CompTeamMemberMapper memberMapper;
+    private final CompEditionScopeMapper scopeMapper;
+    private final CompEditionQuotaMapper quotaMapper;
+    private final CompCollegeMapper collegeMapper;
+    private final CompMajorMapper majorMapper;
+    private final CompUserMapper userMapper;
 
     public Result<List<Competition>> list() {
         return Result.ok(competitionMapper.selectList(new LambdaQueryWrapper<Competition>()
@@ -152,6 +166,8 @@ public class CompetitionService {
         if (edition.getReviewExpertCount() == null) {
             edition.setReviewExpertCount(1);
         }
+        if (edition.getCrossCollegeAllowed() == null) edition.setCrossCollegeAllowed(0);
+        if (edition.getMaxCompetitionsPerStudent() == null) edition.setMaxCompetitionsPerStudent(0);
         if (edition.getIsTeam() == null) edition.setIsTeam(1);
         if (edition.getId() == null) editionMapper.insert(edition);
         else editionMapper.updateById(edition);
@@ -160,6 +176,99 @@ public class CompetitionService {
             competitionMapper.updateById(competition);
         }
         return Result.ok(edition);
+    }
+
+    public Result<Map<String, Object>> eligibilityOptions() {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看资格选项");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("colleges", collegeMapper.selectList(null));
+        result.put("majors", majorMapper.selectList(null).stream()
+                .map(item -> item.getName()).filter(Objects::nonNull).distinct().sorted().toList());
+        result.put("grades", userMapper.selectList(new LambdaQueryWrapper<CompUser>()
+                        .eq(CompUser::getUserType, "STUDENT")
+                        .isNotNull(CompUser::getGrade)
+                        .ne(CompUser::getGrade, ""))
+                .stream().map(CompUser::getGrade).distinct().sorted().toList());
+        return Result.ok(result);
+    }
+
+    public Result<Map<String, Object>> editionRules(Long editionId) {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看届次规则");
+        CompEdition edition = editionMapper.selectById(editionId);
+        if (edition == null) return Result.fail("竞赛届次不存在");
+        List<CompEditionScope> scopes = scopeMapper.selectList(
+                new LambdaQueryWrapper<CompEditionScope>()
+                        .eq(CompEditionScope::getEditionId, editionId)
+                        .orderByAsc(CompEditionScope::getId));
+        List<CompEditionQuota> quotas = quotaMapper.selectList(
+                new LambdaQueryWrapper<CompEditionQuota>()
+                        .eq(CompEditionQuota::getEditionId, editionId)
+                        .orderByAsc(CompEditionQuota::getCollegeId));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("editionId", editionId);
+        result.put("crossCollegeAllowed", edition.getCrossCollegeAllowed() == 1);
+        result.put("maxCompetitionsPerStudent",
+                edition.getMaxCompetitionsPerStudent() == null ? 0 : edition.getMaxCompetitionsPerStudent());
+        result.put("eligibleCollegeIds", scopeLongValues(scopes, "COLLEGE"));
+        result.put("eligibleMajors", scopeValues(scopes, "MAJOR"));
+        result.put("eligibleGrades", scopeValues(scopes, "GRADE"));
+        result.put("quotas", quotas);
+        return Result.ok(result);
+    }
+
+    @Transactional
+    public Result<?> saveEditionRules(Long editionId, Map<String, Object> body) {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以维护届次规则");
+        CompEdition edition = editionMapper.selectById(editionId);
+        if (edition == null) return Result.fail("竞赛届次不存在");
+        int maxCompetitions = intValue(body.get("maxCompetitionsPerStudent"), 0);
+        if (maxCompetitions < 0 || maxCompetitions > 20) {
+            return Result.fail("同时参赛上限应为 0 至 20，0 表示不限制");
+        }
+        edition.setCrossCollegeAllowed(booleanValue(body.get("crossCollegeAllowed")) ? 1 : 0);
+        edition.setMaxCompetitionsPerStudent(maxCompetitions);
+        editionMapper.updateById(edition);
+
+        Object collegeValue = body.get("eligibleCollegeIds");
+        List<Long> collegeIds = longList(collegeValue);
+        if (collegeValue instanceof List<?> rawColleges && collegeIds.size() != rawColleges.size()) {
+            return Result.fail("参赛学院配置格式不正确");
+        }
+        List<String> majors = stringList(body.get("eligibleMajors"));
+        List<String> grades = stringList(body.get("eligibleGrades"));
+        for (Long collegeId : collegeIds) {
+            if (collegeMapper.selectById(collegeId) == null) return Result.fail("资格范围中的学院不存在");
+        }
+        scopeMapper.delete(new LambdaQueryWrapper<CompEditionScope>()
+                .eq(CompEditionScope::getEditionId, editionId));
+        for (Long collegeId : collegeIds) {
+            insertScope(editionId, "COLLEGE", String.valueOf(collegeId));
+        }
+        for (String major : majors) insertScope(editionId, "MAJOR", major);
+        for (String grade : grades) insertScope(editionId, "GRADE", grade);
+
+        quotaMapper.delete(new LambdaQueryWrapper<CompEditionQuota>()
+                .eq(CompEditionQuota::getEditionId, editionId));
+        Object quotaValue = body.get("quotas");
+        if (quotaValue instanceof Map<?, ?> quotaMap) {
+            for (Map.Entry<?, ?> entry : quotaMap.entrySet()) {
+                Long collegeId;
+                try {
+                    collegeId = Long.valueOf(entry.getKey().toString());
+                } catch (NumberFormatException e) {
+                    return Result.fail("学院名额配置格式不正确");
+                }
+                Integer quota = intValue(entry.getValue(), -1);
+                if (quota < 0) return Result.fail("学院名额不能小于 0");
+                if (collegeMapper.selectById(collegeId) == null) return Result.fail("配置名额的学院不存在");
+                CompEditionQuota row = new CompEditionQuota();
+                row.setEditionId(editionId);
+                row.setCollegeId(collegeId);
+                row.setQuota(quota);
+                quotaMapper.insert(row);
+            }
+        }
+        return Result.ok("资格与名额已保存");
     }
 
     private Map<String, Object> competitionMap(Competition competition) {
@@ -173,6 +282,56 @@ public class CompetitionService {
         row.put("rules", competition.getRules());
         row.put("status", competition.getStatus());
         return row;
+    }
+
+    private void insertScope(Long editionId, String type, String value) {
+        CompEditionScope scope = new CompEditionScope();
+        scope.setEditionId(editionId);
+        scope.setScopeType(type);
+        scope.setScopeValue(value);
+        scopeMapper.insert(scope);
+    }
+
+    private List<String> scopeValues(List<CompEditionScope> scopes, String type) {
+        return scopes.stream().filter(item -> type.equals(item.getScopeType()))
+                .map(CompEditionScope::getScopeValue).distinct().sorted().toList();
+    }
+
+    private List<Long> scopeLongValues(List<CompEditionScope> scopes, String type) {
+        return scopeValues(scopes, type).stream().map(Long::valueOf).toList();
+    }
+
+    private List<Long> longList(Object value) {
+        if (!(value instanceof List<?> list)) return List.of();
+        LinkedHashSet<Long> result = new LinkedHashSet<>();
+        for (Object item : list) {
+            try {
+                result.add(Long.valueOf(item.toString()));
+            } catch (NumberFormatException ignored) {
+                // Invalid values are ignored; the service validates through database references later.
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    private List<String> stringList(Object value) {
+        if (!(value instanceof List<?> list)) return List.of();
+        return list.stream().map(Object::toString).map(String::trim)
+                .filter(item -> !item.isBlank()).distinct().sorted().toList();
+    }
+
+    private int intValue(Object value, int defaultValue) {
+        if (value == null) return defaultValue;
+        try {
+            return Integer.parseInt(value.toString());
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
+    }
+
+    private boolean booleanValue(Object value) {
+        return value instanceof Boolean booleanValue ? booleanValue
+                : "true".equalsIgnoreCase(String.valueOf(value));
     }
 
     private boolean registrationOpen(CompEdition edition) {
@@ -224,6 +383,11 @@ public class CompetitionService {
         if (edition.getReviewExpertCount() != null
                 && (edition.getReviewExpertCount() < 1 || edition.getReviewExpertCount() > 9)) {
             return "评审专家人数应为 1 至 9 人";
+        }
+        if (edition.getMaxCompetitionsPerStudent() != null
+                && (edition.getMaxCompetitionsPerStudent() < 0
+                || edition.getMaxCompetitionsPerStudent() > 20)) {
+            return "同时参赛上限应为 0 至 20";
         }
         return null;
     }

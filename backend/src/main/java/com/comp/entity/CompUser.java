@@ -18,6 +18,7 @@ public class CompUser {
     private String realName;
     private Long collegeId;
     private String major;
+    private String grade;
     private String className;
     private String phone;
     private String email;

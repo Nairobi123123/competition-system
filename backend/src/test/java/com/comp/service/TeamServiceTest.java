@@ -7,6 +7,8 @@ import com.comp.entity.CompTeam;
 import com.comp.entity.CompTeamMember;
 import com.comp.entity.CompUser;
 import com.comp.mapper.CompEditionMapper;
+import com.comp.mapper.CompEditionQuotaMapper;
+import com.comp.mapper.CompEditionScopeMapper;
 import com.comp.mapper.CompReviewTaskMapper;
 import com.comp.mapper.CompTeamMapper;
 import com.comp.mapper.CompTeamMemberMapper;
@@ -50,6 +52,10 @@ class TeamServiceTest {
     @Mock
     private CompEditionMapper editionMapper;
     @Mock
+    private CompEditionScopeMapper editionScopeMapper;
+    @Mock
+    private CompEditionQuotaMapper editionQuotaMapper;
+    @Mock
     private WorkflowService workflowService;
     @Mock
     private CompetitionMapper competitionMapper;
@@ -70,6 +76,7 @@ class TeamServiceTest {
         when(userMapper.selectById(10L)).thenReturn(teacher(10L));
         when(userMapper.selectById(2L)).thenReturn(student(2L, 1L));
         when(editionMapper.selectById(2L)).thenReturn(teamEdition());
+        when(editionScopeMapper.selectList(any())).thenReturn(List.of());
         when(memberMapper.selectList(any())).thenReturn(List.of());
         when(memberMapper.selectCount(any())).thenReturn(1L, 1L);
         doAnswer(invocation -> {
