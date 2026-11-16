@@ -3,6 +3,8 @@ package com.comp.config;
 import com.comp.common.JwtUtil;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
+import com.comp.entity.CompUser;
+import com.comp.mapper.CompUserMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,11 +14,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import java.util.Objects;
+
 @Component
 @RequiredArgsConstructor
 public class AuthInterceptor implements HandlerInterceptor {
 
     private final JwtUtil jwtUtil;
+    private final CompUserMapper userMapper;
     private final ObjectMapper om = new ObjectMapper();
 
     @Override
@@ -27,25 +32,33 @@ public class AuthInterceptor implements HandlerInterceptor {
             token = token.substring(7);
             try {
                 Claims c = jwtUtil.parse(token);
+                Long userId = Long.valueOf(c.getSubject());
+                CompUser user = userMapper.selectById(userId);
+                if (user == null || Objects.equals(user.getStatus(), 0)) {
+                    reject(resp, "账号不存在或已停用");
+                    return false;
+                }
                 UserContext.set(new UserContext.LoginUser(
-                        Long.valueOf(c.getSubject()),
-                        c.get("username", String.class),
-                        null,
-                        c.get("userType", String.class),
-                        null
+                        user.getId(),
+                        user.getUsername(),
+                        user.getRealName(),
+                        user.getUserType(),
+                        user.getCollegeId()
                 ));
                 return true;
             } catch (Exception e) {
-                resp.setStatus(401);
-                resp.setContentType("application/json;charset=utf-8");
-                resp.getWriter().write(om.writeValueAsString(Result.fail(401, "登录已过期，请重新登录")));
+                reject(resp, "登录已过期，请重新登录");
                 return false;
             }
         }
+        reject(resp, "未登录");
+        return false;
+    }
+
+    private void reject(HttpServletResponse resp, String message) throws Exception {
         resp.setStatus(401);
         resp.setContentType("application/json;charset=utf-8");
-        resp.getWriter().write(om.writeValueAsString(Result.fail(401, "未登录")));
-        return false;
+        resp.getWriter().write(om.writeValueAsString(Result.fail(401, message)));
     }
 
     @Override

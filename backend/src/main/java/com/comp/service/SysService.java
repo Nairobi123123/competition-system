@@ -3,6 +3,7 @@ package com.comp.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
+import com.comp.dto.UserView;
 import com.comp.entity.CompAuditLog;
 import com.comp.entity.CompCollege;
 import com.comp.entity.CompMajor;
@@ -42,17 +43,18 @@ public class SysService {
         }).collect(Collectors.toList()));
     }
 
-    public Result<List<CompUser>> users(String type, String keyword) {
+    public Result<List<UserView>> users(String type, String keyword) {
         if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以查看账号");
         LambdaQueryWrapper<CompUser> query = new LambdaQueryWrapper<>();
         if (type != null && !type.isBlank()) query.eq(CompUser::getUserType, type);
         if (keyword != null && !keyword.isBlank()) {
             query.and(w -> w.like(CompUser::getRealName, keyword).or().like(CompUser::getUsername, keyword));
         }
-        return Result.ok(userMapper.selectList(query.orderByAsc(CompUser::getId)));
+        return Result.ok(userMapper.selectList(query.orderByAsc(CompUser::getId))
+                .stream().map(UserView::from).toList());
     }
 
-    public Result<CompUser> createUser(CompUser user) {
+    public Result<UserView> createUser(CompUser user) {
         if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以新增账号");
         if (user.getUsername() == null || user.getUsername().isBlank()
                 || user.getRealName() == null || user.getRealName().isBlank()) {
@@ -68,7 +70,7 @@ public class SysService {
                 ? "1234" : user.getPassword();
         user.setPassword(passwordService.encode(initialPassword));
         userMapper.insert(user);
-        return Result.ok(user);
+        return Result.ok(UserView.from(user));
     }
 
     public Result<?> toggleUser(Long id, Integer status) {

@@ -1,6 +1,7 @@
 package com.comp.controller;
 
 import com.comp.common.Result;
+import com.comp.dto.UserView;
 import com.comp.entity.CompUser;
 import com.comp.service.ReviewService;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +23,7 @@ public class ReviewController {
     }
 
     @GetMapping("/experts")
-    public Result<List<CompUser>> experts() {
+    public Result<List<UserView>> experts() {
         return reviewService.experts();
     }
 

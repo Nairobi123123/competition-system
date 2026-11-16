@@ -24,8 +24,12 @@ mybatis-plus:
       logic-not-delete-value: 0
 
 jwt:
-  secret: comp-system-secret-key-must-be-long-enough-2026-wuzhuobin
+  secret: ${JWT_SECRET:comp-system-secret-key-must-be-long-enough-2026-wuzhuobin}
   expire-hours: 24
 
 upload:
   dir: ${user.home}/comp-uploads
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}

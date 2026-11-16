@@ -32,11 +32,10 @@ public class WorkService {
 
     private final CompWorkMapper workMapper;
     private final CompTeamMapper teamMapper;
-    private final CompTeamMemberMapper memberMapper;
     private final CompEditionMapper editionMapper;
     private final CompReviewTaskMapper reviewTaskMapper;
-    private final CompUserMapper userMapper;
     private final WorkflowService workflowService;
+    private final TeamAccessService teamAccessService;
 
     @Value("${upload.dir}")
     private String uploadDir;
@@ -103,6 +102,7 @@ public class WorkService {
         return Result.ok(work);
     }
     public Result<CompWork> get(Long teamId) {
+        if (!canView(teamId)) return Result.fail(403, "无权查看该作品");
         return Result.ok(workMapper.selectOne(
                 new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId)));
     }
@@ -112,7 +112,7 @@ public class WorkService {
         CompWork work = workMapper.selectOne(
                 new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId));
         if (team == null || work == null || work.getFilePath() == null) return null;
-        if (!canView(team)) return null;
+        if (!teamAccessService.canView(team)) return null;
         Path base = Paths.get(uploadDir).toAbsolutePath().normalize();
         Path file = base.resolve(work.getFilePath()).normalize();
         if (!file.startsWith(base) || !Files.exists(file)) return null;
@@ -121,25 +121,7 @@ public class WorkService {
     }
 
     public boolean canView(Long teamId) {
-        CompTeam team = teamMapper.selectById(teamId);
-        return team != null && canView(team);
-    }
-
-    private boolean canView(CompTeam team) {
-        Long userId = UserContext.userId();
-        if (UserContext.is("SCHOOL_ADMIN", "COLLEGE_ADMIN")) return true;
-        if (UserContext.is("STUDENT")) {
-            return memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
-                    .eq(CompTeamMember::getTeamId, team.getId())
-                    .eq(CompTeamMember::getUserId, userId)) > 0;
-        }
-        if (UserContext.is("TEACHER")) return Objects.equals(team.getTeacherId(), userId);
-        if (UserContext.is("EXPERT")) {
-            return reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
-                    .eq(CompReviewTask::getTeamId, team.getId())
-                    .eq(CompReviewTask::getExpertId, userId)) > 0;
-        }
-        return false;
+        return teamAccessService.canView(teamId);
     }
 
     private String extensionOf(String filename) {

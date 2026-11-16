@@ -57,15 +57,13 @@
         <div class="row" style="margin-top: 16px; border-top: 1px solid #eee; padding-top: 16px;">
           <span class="k">核验证书</span>
           <div style="flex:1;">
-            <a
+            <button
                 v-if="currentItem.certificatePath"
-                :href="`http://localhost:8080${currentItem.certificatePath}`"
-                target="_blank"
                 class="btn btn-sm btn-primary"
-                style="text-decoration:none;"
+                @click="openProtectedFile(currentItem.certificatePath)"
             >
               点击查看原件
-            </a>
+            </button>
             <span v-else style="color:#F56C6C;">未查询到证书路径</span>
           </div>
         </div>
@@ -79,7 +77,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import api from '../../api'
+import api, { openProtectedFile } from '../../api'
 import { ElMessage } from 'element-plus'
 
 const list = ref([])

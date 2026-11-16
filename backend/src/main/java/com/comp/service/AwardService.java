@@ -109,6 +109,9 @@ public class AwardService {
     }
 
     public Result<Map<String, String>> uploadCertificate(MultipartFile file) throws IOException {
+        if (!UserContext.is("STUDENT", "SCHOOL_ADMIN")) {
+            return Result.fail("无权上传证书或发票");
+        }
         if (file.isEmpty()) return Result.fail("请选择证书文件");
         String original = file.getOriginalFilename() == null ? "证书" :
                 Paths.get(file.getOriginalFilename()).getFileName().toString();

@@ -1,6 +1,7 @@
 package com.comp.controller;
 
 import com.comp.common.Result;
+import com.comp.dto.UserView;
 import com.comp.entity.CompUser;
 import com.comp.service.SysService;
 import lombok.RequiredArgsConstructor;
@@ -22,13 +23,13 @@ public class SysController {
     }
 
     @GetMapping("/users")
-    public Result<List<CompUser>> users(@RequestParam(required = false) String type,
+    public Result<List<UserView>> users(@RequestParam(required = false) String type,
                                         @RequestParam(required = false) String keyword) {
         return sysService.users(type, keyword);
     }
 
     @PostMapping("/user")
-    public Result<CompUser> createUser(@RequestBody CompUser user) {
+    public Result<UserView> createUser(@RequestBody CompUser user) {
         return sysService.createUser(user);
     }
 

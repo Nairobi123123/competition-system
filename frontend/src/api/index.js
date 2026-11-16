@@ -30,4 +30,20 @@ api.interceptors.response.use(
   }
 )
 
+export async function openProtectedFile(path) {
+  if (!path) return
+  const tab = window.open('', '_blank')
+  try {
+    const response = await api.get('/file', {
+      params: { path },
+      responseType: 'blob'
+    })
+    const url = URL.createObjectURL(response.data)
+    if (tab) tab.location.href = url
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+  } catch (e) {
+    if (tab) tab.close()
+  }
+}
+
 export default api

@@ -3,6 +3,7 @@ package com.comp.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
+import com.comp.dto.UserView;
 import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
@@ -31,12 +32,12 @@ public class ReviewService {
         return Result.ok(tasks.stream().map(this::taskMap).collect(Collectors.toList()));
     }
 
-    public Result<List<CompUser>> experts() {
+    public Result<List<UserView>> experts() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以分配评审任务");
         return Result.ok(userMapper.selectList(new LambdaQueryWrapper<CompUser>()
                 .eq(CompUser::getUserType, "EXPERT")
                 .eq(CompUser::getStatus, 1)
-                .orderByAsc(CompUser::getId)));
+                .orderByAsc(CompUser::getId)).stream().map(UserView::from).toList());
     }
 
     public Result<List<Map<String, Object>>> unassigned() {

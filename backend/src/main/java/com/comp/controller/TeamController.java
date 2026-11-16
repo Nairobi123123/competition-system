@@ -1,7 +1,7 @@
 package com.comp.controller;
 
 import com.comp.common.Result;
-import com.comp.entity.CompUser;
+import com.comp.dto.UserView;
 import com.comp.service.TeamService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -27,14 +27,14 @@ public class TeamController {
     }
 
     @GetMapping("/search-student")
-    public Result<List<CompUser>> searchStudent(
+    public Result<List<UserView>> searchStudent(
             @RequestParam(required = false, defaultValue = "") String keyword,
             @RequestParam(required = false) Long editionId) {
         return teamService.searchStudent(keyword, editionId);
     }
 
     @GetMapping("/search-teacher")
-    public Result<List<CompUser>> searchTeacher(
+    public Result<List<UserView>> searchTeacher(
             @RequestParam(required = false, defaultValue = "") String keyword) {
         return teamService.searchTeacher(keyword);
     }

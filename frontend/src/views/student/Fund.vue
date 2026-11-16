@@ -28,7 +28,7 @@
           <td><strong style="color:var(--accent)">{{ f.amount }}</strong></td>
           <td>{{ f.description }}</td>
           <td>
-            <a v-if="f.invoicePath" :href="'http://localhost:8080' + f.invoicePath" target="_blank" style="color:var(--primary)">查看发票</a>
+            <button v-if="f.invoicePath" class="btn btn-sm btn-ghost" @click="openProtectedFile(f.invoicePath)">查看发票</button>
             <span v-else style="color:#999">无</span>
           </td>
 
@@ -133,7 +133,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import api from '../../api'
+import api, { openProtectedFile } from '../../api'
 import { ElMessage } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 

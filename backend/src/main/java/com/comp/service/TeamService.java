@@ -3,6 +3,7 @@ package com.comp.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
+import com.comp.dto.UserView;
 import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ public class TeamService {
     private final CompEditionMapper editionMapper;
     private final WorkflowService workflowService;
     private final CompetitionMapper competitionMapper;
+    private final TeamAccessService teamAccessService;
 
     @Transactional
     public Result<Map<String, Object>> create(Map<String, Object> body) {
@@ -118,7 +120,7 @@ public class TeamService {
         return Result.ok(result);
     }
 
-    public Result<List<CompUser>> searchStudent(String keyword, Long editionId) {
+    public Result<List<UserView>> searchStudent(String keyword, Long editionId) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以搜索队友");
         CompUser student = userMapper.selectById(UserContext.userId());
         List<CompUser> list = userMapper.selectList(new LambdaQueryWrapper<CompUser>()
@@ -129,10 +131,10 @@ public class TeamService {
                 .and(w -> w.like(CompUser::getUsername, keyword).or().like(CompUser::getRealName, keyword))
                 .last("limit 10"));
         if (editionId != null) list.removeIf(item -> existingRegistration(item.getId(), editionId) != null);
-        return Result.ok(list);
+        return Result.ok(list.stream().map(UserView::from).collect(Collectors.toList()));
     }
 
-    public Result<List<CompUser>> searchTeacher(String keyword) {
+    public Result<List<UserView>> searchTeacher(String keyword) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以搜索指导教师");
         List<CompUser> list = userMapper.selectList(new LambdaQueryWrapper<CompUser>()
                 .eq(CompUser::getUserType, "TEACHER")
@@ -140,7 +142,7 @@ public class TeamService {
                 .and(!keyword.isBlank(), w -> w.like(CompUser::getUsername, keyword)
                         .or().like(CompUser::getRealName, keyword))
                 .last("limit 10"));
-        return Result.ok(list);
+        return Result.ok(list.stream().map(UserView::from).collect(Collectors.toList()));
     }
 
     public Result<?> addMember(Long teamId, Map<String, Object> body) {
@@ -261,6 +263,7 @@ public class TeamService {
     public Result<Map<String, Object>> detail(Long teamId) {
         CompTeam team = teamMapper.selectById(teamId);
         if (team == null) return Result.fail("队伍不存在");
+        if (!teamAccessService.canView(team)) return Result.fail(403, "无权查看该队伍");
         List<CompTeamMember> members = memberMapper.selectList(
                 new LambdaQueryWrapper<CompTeamMember>().eq(CompTeamMember::getTeamId, teamId));
         List<Map<String, Object>> memberDetail = members.stream().map(member -> {
