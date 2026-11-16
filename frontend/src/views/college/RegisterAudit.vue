@@ -45,6 +45,15 @@
         </div>
       </div>
 
+      <div v-if="quotas.length" style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 14px;">
+        <div v-for="quota in quotas" :key="quota.editionId" style="padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#F8FAFC;">
+          <b>{{ quota.competitionName }}</b>
+          <span style="margin-left:8px;font-size:12.5px;color:var(--ink-2)">
+            {{ quota.editionName }} · 已用 {{ quota.used }} / {{ quota.quota }}，剩余 {{ quota.remaining }}
+          </span>
+        </div>
+      </div>
+
       <el-empty v-if="filteredList.length === 0" description="暂无符合条件的待审核报名" />
       <table class="tbl" v-else>
         <thead>
@@ -114,6 +123,7 @@ import { ElMessage } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 
 const list = ref([])
+const quotas = ref([])
 const filterOptions = ref([])
 const selectedCompId = ref('')
 const selectedEditionId = ref('') // 🔥 选中的届次ID
@@ -144,8 +154,12 @@ onMounted(async () => {
 })
 
 async function load() {
-  const { data } = await api.get('/team/pending-college')
-  list.value = data
+  const [teamResult, quotaResult] = await Promise.all([
+    api.get('/team/pending-college'),
+    api.get('/team/college-quota')
+  ])
+  list.value = teamResult.data
+  quotas.value = quotaResult.data || []
 }
 
 // 🔥 最终过滤逻辑：匹配竞赛ID 和 届次ID

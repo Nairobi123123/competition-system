@@ -49,7 +49,7 @@
           <td><b>{{ u.realName }}</b></td>
           <td>{{ u.username }}</td>
           <td>{{ roleName(u.userType) }}</td>
-          <td>{{ u.major || '—' }}</td>
+          <td>{{ u.major || '—' }}<span v-if="u.grade"> · {{ u.grade }}级</span></td>
           <td>
               <span class="badge" :class="u.status === 1 ? 'st-pass' : 'st-reject'">
                 {{ u.status === 1 ? '正常' : '已停用' }}
@@ -77,6 +77,14 @@
             <el-option label="学生" value="STUDENT" /><el-option label="教师" value="TEACHER" /><el-option label="学院管理员" value="COLLEGE_ADMIN" /><el-option label="学校管理员" value="SCHOOL_ADMIN" /><el-option label="评审专家" value="EXPERT" /><el-option label="系统管理员" value="SYS_ADMIN" />
           </el-select>
         </el-form-item>
+        <el-form-item label="所属学院">
+          <el-select v-model="form.collegeId" clearable style="width:100%">
+            <el-option v-for="o in org" :key="o.id" :label="o.name" :value="o.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="form.userType === 'STUDENT'" label="年级">
+          <el-input v-model="form.grade" placeholder="如 2023" />
+        </el-form-item>
         <el-form-item label="专业/部门"><el-input v-model="form.major" /></el-form-item>
       </el-form>
       <template #footer>
@@ -101,7 +109,7 @@ const typeFilter = ref('') // 角色
 const searchMajor = ref('') // 专业/学院
 
 const dialog = ref(false)
-const form = ref({ realName: '', username: '', userType: 'STUDENT', major: '' })
+const form = ref({ realName: '', username: '', userType: 'STUDENT', collegeId: null, grade: '', major: '' })
 
 // 初始化加载数据
 onMounted(async () => {
@@ -150,7 +158,7 @@ async function resetPwd(u) {
 }
 
 function openCreate() {
-  form.value = { realName: '', username: '', userType: 'STUDENT', major: '' };
+  form.value = { realName: '', username: '', userType: 'STUDENT', collegeId: null, grade: '', major: '' };
   dialog.value = true
 }
 

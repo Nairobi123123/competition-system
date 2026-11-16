@@ -21,6 +21,7 @@
             <td class="row-act">
               <button class="btn btn-sm btn-ghost" @click="publishNotice(e)">发布通知</button>
               <button class="btn btn-sm btn-ghost" @click="editEdition(e)">编辑</button>
+              <button class="btn btn-sm btn-ghost" @click="openRules(e)">资格与名额</button>
             </td>
           </tr>
         </tbody>
@@ -105,6 +106,52 @@
         <el-button type="primary" @click="submitNotice">发布</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="ruleDialog" title="参赛资格与学院名额" width="720px">
+      <el-form label-width="130px">
+        <el-form-item label="允许跨学院组队">
+          <el-switch v-model="ruleForm.crossCollegeAllowed" />
+        </el-form-item>
+        <el-form-item label="学生同时参赛上限">
+          <el-input-number v-model="ruleForm.maxCompetitionsPerStudent" :min="0" :max="20" />
+          <span style="margin-left:8px;color:var(--ink-3);font-size:12px">0 表示不限制</span>
+        </el-form-item>
+        <el-form-item label="参赛学院">
+          <el-select v-model="ruleForm.eligibleCollegeIds" multiple clearable filterable style="width:100%" placeholder="不选择表示不限学院">
+            <el-option v-for="college in ruleOptions.colleges || []" :key="college.id" :label="college.name" :value="college.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="参赛专业">
+          <el-select v-model="ruleForm.eligibleMajors" multiple clearable filterable allow-create style="width:100%" placeholder="不选择表示不限专业">
+            <el-option v-for="major in ruleOptions.majors || []" :key="major" :label="major" :value="major" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="参赛年级">
+          <el-select v-model="ruleForm.eligibleGrades" multiple clearable filterable allow-create style="width:100%" placeholder="不选择表示不限年级">
+            <el-option v-for="grade in ruleOptions.grades || []" :key="grade" :label="grade" :value="grade" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="学院推荐名额">
+          <div style="width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:240px;overflow:auto;">
+            <div v-for="college in ruleOptions.colleges || []" :key="college.id" style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #eee;">
+              <span>{{ college.name }}</span>
+              <el-input-number
+                  v-model="ruleForm.quotas[college.id]"
+                  :min="0"
+                  :max="999"
+                  placeholder="不限制"
+                  controls-position="right"
+              />
+            </div>
+            <div style="font-size:12px;color:var(--ink-3);margin-top:8px">留空表示该学院不限制名额。</div>
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="ruleDialog=false">取消</el-button>
+        <el-button type="primary" @click="saveRules">保存规则</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -121,6 +168,17 @@ const edDialog = ref(false)
 const edForm = ref({})
 const noticeDialog = ref(false)
 const noticeForm = ref({ title: '', content: '', editionId: null })
+const ruleDialog = ref(false)
+const ruleEdition = ref(null)
+const ruleOptions = ref({ colleges: [], majors: [], grades: [] })
+const ruleForm = ref({
+  crossCollegeAllowed: false,
+  maxCompetitionsPerStudent: 0,
+  eligibleCollegeIds: [],
+  eligibleMajors: [],
+  eligibleGrades: [],
+  quotas: {}
+})
 
 onMounted(async () => {
   const [c, e, n] = await Promise.all([api.get('/competition/all'), api.get('/competition/editions-all'), api.get('/notice/all')])
@@ -166,5 +224,42 @@ async function submitNotice() {
   noticeDialog.value = false
   const { data } = await api.get('/notice/all')
   notices.value = data
+}
+
+async function openRules(edition) {
+  const [optionsResult, rulesResult] = await Promise.all([
+    api.get('/competition/eligibility-options'),
+    api.get(`/competition/edition/${edition.id}/rules`)
+  ])
+  ruleEdition.value = edition
+  ruleOptions.value = optionsResult.data
+  const rules = rulesResult.data
+  const quotas = {}
+  for (const college of optionsResult.data.colleges || []) quotas[college.id] = null
+  for (const quota of rules.quotas || []) quotas[quota.collegeId] = quota.quota
+  ruleForm.value = {
+    crossCollegeAllowed: !!rules.crossCollegeAllowed,
+    maxCompetitionsPerStudent: rules.maxCompetitionsPerStudent || 0,
+    eligibleCollegeIds: rules.eligibleCollegeIds || [],
+    eligibleMajors: rules.eligibleMajors || [],
+    eligibleGrades: rules.eligibleGrades || [],
+    quotas
+  }
+  ruleDialog.value = true
+}
+
+async function saveRules() {
+  const quotas = {}
+  for (const [collegeId, quota] of Object.entries(ruleForm.value.quotas || {})) {
+    if (quota !== null && quota !== undefined && quota !== '') quotas[collegeId] = quota
+  }
+  await api.post(`/competition/edition/${ruleEdition.value.id}/rules`, {
+    ...ruleForm.value,
+    quotas
+  })
+  ElMessage.success('参赛资格与学院名额已保存')
+  ruleDialog.value = false
+  const { data } = await api.get('/competition/editions-all')
+  editions.value = data || []
 }
 </script>
