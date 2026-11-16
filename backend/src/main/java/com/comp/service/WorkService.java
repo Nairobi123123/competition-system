@@ -33,6 +33,7 @@ public class WorkService {
     );
 
     private final CompWorkMapper workMapper;
+    private final CompWorkVersionMapper workVersionMapper;
     private final CompTeamMapper teamMapper;
     private final CompEditionMapper editionMapper;
     private final CompReviewTaskMapper reviewTaskMapper;
@@ -80,12 +81,36 @@ public class WorkService {
         CompWork work = workMapper.selectOne(
                 new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId));
         if (work == null) work = new CompWork();
+        int versionNo = work.getVersion() == null ? 1 : work.getVersion() + 1;
+        LocalDateTime submittedAt = LocalDateTime.now();
+        String normalizedTitle = workTitle == null || workTitle.isBlank() ? "未命名作品" : workTitle.trim();
+
+        List<CompWorkVersion> currentVersions = workVersionMapper.selectList(
+                new LambdaQueryWrapper<CompWorkVersion>()
+                        .eq(CompWorkVersion::getTeamId, teamId)
+                        .eq(CompWorkVersion::getStatus, "CURRENT"));
+        for (CompWorkVersion currentVersion : currentVersions) {
+            currentVersion.setStatus("HISTORY");
+            workVersionMapper.updateById(currentVersion);
+        }
+
+        CompWorkVersion version = new CompWorkVersion();
+        version.setTeamId(teamId);
+        version.setVersionNo(versionNo);
+        version.setWorkTitle(normalizedTitle);
+        version.setFileName(original);
+        version.setFilePath("works/" + storedName);
+        version.setSubmittedBy(UserContext.userId());
+        version.setSubmittedAt(submittedAt);
+        version.setStatus("CURRENT");
+        workVersionMapper.insert(version);
+
         work.setTeamId(teamId);
-        work.setWorkTitle(workTitle == null || workTitle.isBlank() ? "未命名作品" : workTitle.trim());
+        work.setWorkTitle(normalizedTitle);
         work.setFileName(original);
         work.setFilePath("works/" + storedName);
-        work.setSubmitTime(LocalDateTime.now());
-        work.setVersion(work.getVersion() == null ? 1 : work.getVersion() + 1);
+        work.setSubmitTime(submittedAt);
+        work.setVersion(versionNo);
         if (work.getId() == null) workMapper.insert(work);
         else workMapper.updateById(work);
 
@@ -103,21 +128,61 @@ public class WorkService {
                 new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId)));
     }
 
+    public Result<List<CompWorkVersion>> versions(Long teamId) {
+        if (!canView(teamId)) return Result.fail(403, "无权查看该作品版本");
+        List<CompWorkVersion> versions = workVersionMapper.selectList(
+                new LambdaQueryWrapper<CompWorkVersion>()
+                        .eq(CompWorkVersion::getTeamId, teamId)
+                        .ne(CompWorkVersion::getStatus, "VOIDED")
+                        .orderByDesc(CompWorkVersion::getVersionNo));
+        if (UserContext.is("EXPERT")) {
+            versions = versions.stream()
+                    .filter(version -> "CURRENT".equals(version.getStatus()))
+                    .toList();
+        }
+        return Result.ok(versions);
+    }
+
     public DownloadFile download(Long teamId) throws IOException {
         CompTeam team = teamMapper.selectById(teamId);
+        CompWorkVersion current = workVersionMapper.selectOne(new LambdaQueryWrapper<CompWorkVersion>()
+                .eq(CompWorkVersion::getTeamId, teamId)
+                .eq(CompWorkVersion::getStatus, "CURRENT")
+                .orderByDesc(CompWorkVersion::getVersionNo)
+                .last("limit 1"));
         CompWork work = workMapper.selectOne(
                 new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId));
-        if (team == null || work == null || work.getFilePath() == null) return null;
-        if (!teamAccessService.canView(team)) return null;
+        if (team == null) return null;
+        if (!teamAccessService.canAccessWork(team)) return null;
+        if (current != null) return downloadFile(current.getFilePath(), current.getFileName());
+        if (work == null || work.getFilePath() == null) return null;
+        return downloadFile(work.getFilePath(), work.getFileName());
+    }
+
+    public DownloadFile downloadVersion(Long versionId) throws IOException {
+        CompWorkVersion version = workVersionMapper.selectById(versionId);
+        if (!canViewVersion(version)) return null;
+        return downloadFile(version.getFilePath(), version.getFileName());
+    }
+
+    public boolean canViewVersion(CompWorkVersion version) {
+        if (version == null) return false;
+        CompTeam team = teamMapper.selectById(version.getTeamId());
+        if (!teamAccessService.canAccessWork(team)) return false;
+        return !UserContext.is("EXPERT") || "CURRENT".equals(version.getStatus());
+    }
+
+    private DownloadFile downloadFile(String filePath, String fileName) throws IOException {
+        if (filePath == null) return null;
         Path base = Paths.get(uploadDir).toAbsolutePath().normalize();
-        Path file = base.resolve(work.getFilePath()).normalize();
+        Path file = base.resolve(filePath).normalize();
         if (!file.startsWith(base) || !Files.exists(file)) return null;
         String mediaType = Files.probeContentType(file);
-        return new DownloadFile(new UrlResource(file.toUri()), work.getFileName(), mediaType);
+        return new DownloadFile(new UrlResource(file.toUri()), fileName, mediaType);
     }
 
     public boolean canView(Long teamId) {
-        return teamAccessService.canView(teamId);
+        return teamAccessService.canAccessWork(teamId);
     }
 
     private String extensionOf(String filename) {

@@ -18,6 +18,7 @@ public class TeacherService {
     private final CompTeamMapper teamMapper;
     private final CompTeamMemberMapper memberMapper;
     private final CompWorkMapper workMapper;
+    private final CompWorkVersionMapper workVersionMapper;
     private final CompAwardMapper awardMapper;
     private final CompUserMapper userMapper;
 
@@ -93,6 +94,10 @@ public class TeacherService {
             row.put("submitTime", work == null ? null : work.getSubmitTime());
             row.put("version", work == null ? null : work.getVersion());
             row.put("hasFile", work != null && work.getFilePath() != null);
+            row.put("versionCount", workVersionMapper.selectCount(
+                    new LambdaQueryWrapper<CompWorkVersion>()
+                            .eq(CompWorkVersion::getTeamId, team.getId())
+                            .ne(CompWorkVersion::getStatus, "VOIDED")));
             return row;
         }).collect(Collectors.toList()));
     }

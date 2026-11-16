@@ -56,6 +56,23 @@ public class TeamAccessService {
         return false;
     }
 
+    public boolean canAccessWork(Long teamId) {
+        CompTeam team = teamMapper.selectById(teamId);
+        return team != null && canAccessWork(team);
+    }
+
+    public boolean canAccessWork(CompTeam team) {
+        if (team == null) return false;
+        if (UserContext.is("STUDENT")) {
+            Long userId = UserContext.userId();
+            return userId != null && memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
+                    .eq(CompTeamMember::getTeamId, team.getId())
+                    .eq(CompTeamMember::getUserId, userId)
+                    .eq(CompTeamMember::getStatus, "ACCEPTED")) > 0;
+        }
+        return canView(team);
+    }
+
     public boolean canAccessFund(CompFundApp app, CompTeam team) {
         Long userId = UserContext.userId();
         if (app == null || team == null || userId == null) return false;

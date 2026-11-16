@@ -8,12 +8,14 @@ import com.comp.entity.CompFundApp;
 import com.comp.entity.CompTeam;
 import com.comp.entity.CompUser;
 import com.comp.entity.CompWork;
+import com.comp.entity.CompWorkVersion;
 import com.comp.mapper.CompAwardMapper;
 import com.comp.mapper.CompCreditAppMapper;
 import com.comp.mapper.CompFundAppMapper;
 import com.comp.mapper.CompTeamMapper;
 import com.comp.mapper.CompUserMapper;
 import com.comp.mapper.CompWorkMapper;
+import com.comp.mapper.CompWorkVersionMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -33,6 +35,7 @@ public class FileAccessService {
     private static final String PUBLIC_PREFIX = "/uploads/";
 
     private final CompWorkMapper workMapper;
+    private final CompWorkVersionMapper workVersionMapper;
     private final CompAwardMapper awardMapper;
     private final CompFundAppMapper fundMapper;
     private final CompCreditAppMapper creditMapper;
@@ -60,7 +63,16 @@ public class FileAccessService {
         CompWork work = workMapper.selectOne(new LambdaQueryWrapper<CompWork>()
                 .eq(CompWork::getFilePath, relative)
                 .last("limit 1"));
-        if (work != null) return teamAccessService.canView(work.getTeamId());
+        if (work != null) return teamAccessService.canAccessWork(work.getTeamId());
+
+        CompWorkVersion version = workVersionMapper.selectOne(new LambdaQueryWrapper<CompWorkVersion>()
+                .eq(CompWorkVersion::getFilePath, relative)
+                .last("limit 1"));
+        if (version != null) {
+            CompTeam team = teamMapper.selectById(version.getTeamId());
+            if (!teamAccessService.canAccessWork(team)) return false;
+            return !UserContext.is("EXPERT") || "CURRENT".equals(version.getStatus());
+        }
 
         CompAward award = awardMapper.selectOne(new LambdaQueryWrapper<CompAward>()
                 .eq(CompAward::getCertificatePath, requestPath)

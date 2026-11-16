@@ -2,6 +2,7 @@ package com.comp.controller;
 
 import com.comp.common.Result;
 import com.comp.entity.CompWork;
+import com.comp.entity.CompWorkVersion;
 import com.comp.service.WorkService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -14,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/work")
@@ -34,6 +36,11 @@ public class WorkController {
         return workService.get(teamId);
     }
 
+    @GetMapping("/{teamId}/versions")
+    public Result<List<CompWorkVersion>> versions(@PathVariable Long teamId) {
+        return workService.versions(teamId);
+    }
+
     @GetMapping("/download/{teamId}")
     public ResponseEntity<?> download(@PathVariable Long teamId) throws IOException {
         WorkService.DownloadFile file = workService.download(teamId);
@@ -42,6 +49,22 @@ public class WorkController {
                     ? ResponseEntity.notFound().build()
                     : ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename(file.fileName(), StandardCharsets.UTF_8)
+                .build();
+        MediaType mediaType = file.contentType() == null
+                ? MediaType.APPLICATION_OCTET_STREAM
+                : MediaType.parseMediaType(file.contentType());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .contentType(mediaType)
+                .body(file.resource());
+    }
+
+    @GetMapping("/version/{versionId}/download")
+    public ResponseEntity<?> downloadVersion(@PathVariable Long versionId) throws IOException {
+        WorkService.DownloadFile file = workService.downloadVersion(versionId);
+        if (file == null) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         ContentDisposition disposition = ContentDisposition.attachment()
                 .filename(file.fileName(), StandardCharsets.UTF_8)
                 .build();
