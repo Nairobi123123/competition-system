@@ -249,19 +249,21 @@ async function openCreate() {
 }
 
 async function openEdit(item) {
-  const [detailResult, competitionResult] = await Promise.all([
-    api.get(`/team/${item.team.id}`),
-    api.get('/competition/open')
-  ])
+  const detailResult = await api.get(`/team/${item.team.id}`)
   const current = detailResult.data
-  const edition = competitionResult.data.find(edition => edition.editionId === current.team.editionId)
-  if (!edition) return ElMessage.warning('该届次已不在报名期，无法修改重提')
+  const edition = current.edition
+  if (!edition || !['REGISTERING'].includes(edition.status)) {
+    return ElMessage.warning('该届次已不在报名期，无法修改重提')
+  }
 
   editTeamId.value = current.team.id
-  editions.value = competitionResult.data.map(c => ({
-    ...c,
-    editionName: `${c.name} · ${c.editionName || c.year + '届'}`
-  }))
+  editions.value = [{
+    editionId: edition.id,
+    editionName: `${current.competition?.name || '竞赛'} · ${edition.editionName || edition.year + '届'}`,
+    isTeam: edition.isTeam,
+    minTeamSize: edition.minTeamSize,
+    maxTeamSize: edition.maxTeamSize
+  }]
   createForm.value = {
     editionId: current.team.editionId,
     teamName: current.team.teamName,
