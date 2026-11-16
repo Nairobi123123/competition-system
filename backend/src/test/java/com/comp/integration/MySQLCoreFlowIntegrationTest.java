@@ -1,0 +1,339 @@
+package com.comp.integration;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@EnabledIfEnvironmentVariable(named = "RUN_MYSQL_INTEGRATION_TESTS", matches = "true")
+class MySQLCoreFlowIntegrationTest {
+
+    private static final String DATABASE = "competition_system_it_" + UUID.randomUUID().toString().replace("-", "");
+    private static final String DB_HOST = System.getenv().getOrDefault("TEST_DB_HOST", "localhost");
+    private static final String DB_PORT = System.getenv().getOrDefault("TEST_DB_PORT", "3306");
+    private static final String ADMIN_URL = System.getenv().getOrDefault(
+            "TEST_DB_ADMIN_URL",
+            "jdbc:mysql://" + DB_HOST + ":" + DB_PORT + "/?useUnicode=true&characterEncoding=utf8"
+                    + "&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false"
+                    + "&allowMultiQueries=true"
+    );
+    private static final String DB_USER = System.getenv().getOrDefault("TEST_DB_USER", "root");
+    private static final String DB_PASSWORD = System.getenv().getOrDefault("TEST_DB_PASSWORD", "123456");
+    private static Path uploadDir;
+
+    @Autowired
+    private TestRestTemplate restTemplate;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @DynamicPropertySource
+    static void configureTestDatabase(DynamicPropertyRegistry registry) throws Exception {
+        initializeDatabase();
+        registry.add("spring.datasource.url", MySQLCoreFlowIntegrationTest::databaseUrl);
+        registry.add("spring.datasource.username", () -> DB_USER);
+        registry.add("spring.datasource.password", () -> DB_PASSWORD);
+        registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
+        registry.add("upload.dir", () -> uploadDir.toString());
+        registry.add("jwt.secret", () -> "integration-test-secret-key-at-least-32-characters");
+    }
+
+    @AfterAll
+    static void cleanup() throws Exception {
+        try (Connection connection = DriverManager.getConnection(ADMIN_URL, DB_USER, DB_PASSWORD);
+             Statement statement = connection.createStatement()) {
+            statement.execute("DROP DATABASE IF EXISTS `" + DATABASE + "`");
+        }
+        if (uploadDir != null && Files.exists(uploadDir)) {
+            try (var paths = Files.walk(uploadDir)) {
+                paths.sorted(Comparator.reverseOrder()).forEach(path -> {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (Exception ignored) {
+                        // Test cleanup should not hide the actual test failure.
+                    }
+                });
+            }
+        }
+    }
+
+    @Test
+    void completeRoleFlowFromRegistrationToCreditsAndFunds() throws Exception {
+        String student1 = login("2023001");
+        String student2 = login("2023002");
+        String teacher = login("t001");
+        String college = login("c001");
+        String school = login("s001");
+        String expert = login("e001");
+        String sysAdmin = login("admin");
+
+        JsonNode created = postJson("/api/team", student1, Map.of(
+                "editionId", 2,
+                "teamName", "端到端集成测试队",
+                "teacherId", 10,
+                "memberIds", List.of(2)
+        ));
+        assertSuccess(created);
+        long teamId = created.path("data").path("team").path("id").asLong();
+        assertEquals("PENDING_MEMBER", created.path("data").path("team").path("status").asText());
+
+        JsonNode teacherBefore = getJson("/api/team/pending-teacher", teacher);
+        assertNoTeam(teacherBefore.path("data"), teamId);
+
+        JsonNode invitations = getJson("/api/team/invitations", student2);
+        assertTrue(containsTeam(invitations.path("data"), teamId));
+        assertSuccess(postJson("/api/team/" + teamId + "/invitation", student2,
+                Map.of("accept", true)));
+
+        JsonNode teacherAfter = getJson("/api/team/pending-teacher", teacher);
+        assertTrue(containsTeam(teacherAfter.path("data"), teamId));
+        assertSuccess(postJson("/api/team/" + teamId + "/confirm-teacher", teacher,
+                Map.of("agree", "false", "reason", "请修改题目")));
+        assertSuccess(putJson("/api/team/" + teamId, student1, Map.of(
+                "teamName", "端到端集成测试队-重提",
+                "teacherId", 10,
+                "memberIds", List.of(2)
+        )));
+        JsonNode resubmitted = getJson("/api/team/" + teamId, student1);
+        assertEquals("PENDING_TEACHER", resubmitted.path("data").path("team").path("status").asText());
+        assertEquals("ACCEPTED", memberStatus(resubmitted.path("data").path("members"), 2));
+        assertSuccess(postJson("/api/team/" + teamId + "/confirm-teacher", teacher,
+                Map.of("agree", "true")));
+        assertSuccess(postJson("/api/team/" + teamId + "/audit-college", college,
+                Map.of("pass", "true", "reason", "学院通过")));
+        assertSuccess(postJson("/api/team/" + teamId + "/recommend", school,
+                Map.of("ok", "true")));
+
+        JsonNode duplicateRegistration = postJson("/api/team", student2, Map.of(
+                "editionId", 2,
+                "teamName", "重复报名",
+                "teacherId", 10,
+                "memberIds", List.of()
+        ));
+        assertEquals(400, duplicateRegistration.path("code").asInt());
+
+        assertSuccess(uploadWork("/api/work/upload?teamId=" + teamId + "&workTitle=v1",
+                student1, "work-v1.pdf", new byte[]{1, 2, 3}));
+        assertSuccess(uploadWork("/api/work/upload?teamId=" + teamId + "&workTitle=v2",
+                student1, "work-v2.pdf", new byte[]{4, 5, 6}));
+
+        JsonNode versions = getJson("/api/work/" + teamId + "/versions", student1);
+        assertEquals(2, versions.path("data").size());
+        long currentVersionId = 0;
+        long historyVersionId = 0;
+        for (JsonNode version : versions.path("data")) {
+            if ("CURRENT".equals(version.path("status").asText())) currentVersionId = version.path("id").asLong();
+            if ("HISTORY".equals(version.path("status").asText())) historyVersionId = version.path("id").asLong();
+        }
+        assertTrue(currentVersionId > 0);
+        assertTrue(historyVersionId > 0);
+
+        assertSuccess(postJson("/api/review/assign", school,
+                Map.of("teamId", teamId, "expertId", 40)));
+        JsonNode expertVersions = getJson("/api/work/" + teamId + "/versions", expert);
+        assertEquals(1, expertVersions.path("data").size());
+        assertEquals("CURRENT", expertVersions.path("data").get(0).path("status").asText());
+        assertEquals(HttpStatus.FORBIDDEN,
+                exchangeBytes("/api/work/version/" + historyVersionId + "/download", expert).getStatusCode());
+        assertEquals(HttpStatus.OK,
+                exchangeBytes("/api/work/version/" + historyVersionId + "/download", student1).getStatusCode());
+
+        JsonNode tasks = getJson("/api/review/my", expert);
+        long reviewTaskId = findTaskId(tasks.path("data"), teamId);
+        assertSuccess(postJson("/api/review/" + reviewTaskId + "/submit", expert,
+                Map.of("score", 95, "comment", "集成测试评分")));
+
+        JsonNode award = postJson("/api/award", school, Map.of(
+                "teamId", teamId,
+                "awardLevel", "国家级一等奖",
+                "awardRank", "一等奖",
+                "certificatePath", "/uploads/certificates/integration-award.pdf"
+        ));
+        assertSuccess(award);
+        long awardId = award.path("data").path("id").asLong();
+        assertSuccess(postJson("/api/award/" + awardId + "/audit-college", college,
+                Map.of("pass", "true", "note", "学院核验")));
+        assertSuccess(postJson("/api/award/" + awardId + "/audit-school", school,
+                Map.of("pass", "true", "note", "学校复核")));
+
+        JsonNode credit = postJson("/api/student/apply-credit", student1, Map.of("awardId", awardId));
+        assertSuccess(credit);
+        long creditId = credit.path("data").path("id").asLong();
+        assertSuccess(postJson("/api/credit/" + creditId + "/audit-college", college,
+                Map.of("pass", "true", "note", "学院通过")));
+        assertSuccess(postJson("/api/credit/" + creditId + "/audit-school", school,
+                Map.of("pass", "true", "note", "学校通过")));
+        assertEquals(400, postJson("/api/student/apply-credit", student1,
+                Map.of("awardId", awardId)).path("code").asInt());
+
+        JsonNode invoiceUpload = uploadWork("/api/award/certificate", student1,
+                "invoice.pdf", new byte[]{7, 8, 9});
+        assertSuccess(invoiceUpload);
+        String invoicePath = invoiceUpload.path("data").path("path").asText();
+        assertFalse(invoicePath.isBlank());
+        JsonNode fund = postJson("/api/fund/apply", student1, Map.of(
+                "teamId", teamId,
+                "fundType", "交通费",
+                "amount", 100,
+                "description", "首次申请",
+                "invoicePath", invoicePath
+        ));
+        assertSuccess(fund);
+        JsonNode funds = getJson("/api/fund/my", student1);
+        long fundId = funds.path("data").get(0).path("id").asLong();
+        assertSuccess(postJson("/api/fund/" + fundId + "/audit-teacher", teacher,
+                Map.of("pass", "false", "note", "补充材料")));
+        assertSuccess(postJson("/api/fund/apply", student1, Map.of(
+                "teamId", teamId,
+                "fundType", "交通费",
+                "amount", 120,
+                "description", "补充后重新申请",
+                "invoicePath", invoicePath
+        )));
+        JsonNode fundsAfterRetry = getJson("/api/fund/my", student1);
+        assertEquals(1, fundsAfterRetry.path("data").size());
+        assertEquals(fundId, fundsAfterRetry.path("data").get(0).path("id").asLong());
+        assertEquals("PENDING_TEACHER", fundsAfterRetry.path("data").get(0).path("status").asText());
+
+        JsonNode users = getJson("/api/sys/users", sysAdmin);
+        assertSuccess(users);
+        assertFalse(users.path("data").get(0).has("password"));
+    }
+
+    private String login(String username) throws Exception {
+        JsonNode response = postJson("/api/auth/login", null,
+                Map.of("username", username, "password", "1234"));
+        assertSuccess(response);
+        return response.path("data").path("token").asText();
+    }
+
+    private JsonNode getJson(String path, String token) throws Exception {
+        return exchangeJson(HttpMethod.GET, path, token, null);
+    }
+
+    private JsonNode postJson(String path, String token, Object body) throws Exception {
+        return exchangeJson(HttpMethod.POST, path, token, body);
+    }
+
+    private JsonNode putJson(String path, String token, Object body) throws Exception {
+        return exchangeJson(HttpMethod.PUT, path, token, body);
+    }
+
+    private JsonNode exchangeJson(HttpMethod method, String path, String token, Object body) throws Exception {
+        HttpHeaders headers = headers(token);
+        if (body != null) headers.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> response = restTemplate.exchange(
+                path, method, new HttpEntity<>(body, headers), String.class);
+        assertNotNull(response.getBody());
+        return objectMapper.readTree(response.getBody());
+    }
+
+    private JsonNode uploadWork(String path, String token, String fileName, byte[] bytes) throws Exception {
+        HttpHeaders headers = headers(token);
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", new ByteArrayResource(bytes) {
+            @Override
+            public String getFilename() {
+                return fileName;
+            }
+        });
+        ResponseEntity<String> response = restTemplate.exchange(
+                path, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+        assertNotNull(response.getBody());
+        return objectMapper.readTree(response.getBody());
+    }
+
+    private ResponseEntity<byte[]> exchangeBytes(String path, String token) {
+        return restTemplate.exchange(
+                path, HttpMethod.GET, new HttpEntity<>(headers(token)), byte[].class);
+    }
+
+    private HttpHeaders headers(String token) {
+        HttpHeaders headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return headers;
+    }
+
+    private void assertSuccess(JsonNode response) {
+        assertEquals(200, response.path("code").asInt(), response.toString());
+    }
+
+    private boolean containsTeam(JsonNode rows, long teamId) {
+        for (JsonNode row : rows) {
+            long id = row.has("teamId") ? row.path("teamId").asLong() : row.path("id").asLong();
+            if (id == teamId) return true;
+        }
+        return false;
+    }
+
+    private void assertNoTeam(JsonNode rows, long teamId) {
+        assertFalse(containsTeam(rows, teamId), "Unexpected team in list: " + rows);
+    }
+
+    private String memberStatus(JsonNode members, long userId) {
+        for (JsonNode member : members) {
+            if (member.path("userId").asLong() == userId) return member.path("status").asText();
+        }
+        return "";
+    }
+
+    private long findTaskId(JsonNode tasks, long teamId) {
+        for (JsonNode task : tasks) {
+            if (task.path("teamId").asLong() == teamId) return task.path("id").asLong();
+        }
+        return 0;
+    }
+
+    private static void initializeDatabase() throws Exception {
+        Class.forName("com.mysql.cj.jdbc.Driver");
+        try (Connection connection = DriverManager.getConnection(ADMIN_URL, DB_USER, DB_PASSWORD);
+             Statement statement = connection.createStatement()) {
+            statement.execute("DROP DATABASE IF EXISTS `" + DATABASE + "`");
+            String initSql = Files.readString(
+                    Path.of("../sql/init.sql").toAbsolutePath().normalize(),
+                    StandardCharsets.UTF_8
+            ).replace("competition_system", DATABASE);
+            statement.execute(initSql);
+        }
+        uploadDir = Files.createTempDirectory("competition-system-integration-uploads-");
+    }
+
+    private static String databaseUrl() {
+        return "jdbc:mysql://" + DB_HOST + ":" + DB_PORT + "/" + DATABASE
+                + "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
+                + "&allowPublicKeyRetrieval=true&useSSL=false";
+    }
+}
