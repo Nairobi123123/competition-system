@@ -141,6 +141,22 @@
           <div style="font-weight:600;color:#16283C;">{{ detail.work.workTitle }}</div>
           <div style="font-size:12px;color:var(--ink-3);">文件：{{ detail.work.fileName }} ｜ {{ fmtTime(detail.work.submitTime) }}</div>
         </div>
+        <div v-if="workVersions.length" style="margin-top:16px;">
+          <h4 style="color:#16283C;margin-bottom:8px;">作品版本记录</h4>
+          <table class="tbl">
+            <thead><tr><th>版本</th><th>标题</th><th>文件</th><th>状态</th><th>提交时间</th><th>操作</th></tr></thead>
+            <tbody>
+            <tr v-for="version in workVersions" :key="version.id">
+              <td>v{{ version.versionNo }}</td>
+              <td>{{ version.workTitle }}</td>
+              <td>{{ version.fileName }}</td>
+              <td><span class="badge" :class="version.status === 'CURRENT' ? 'st-pass' : 'st-info'">{{ version.status === 'CURRENT' ? '当前版本' : '历史版本' }}</span></td>
+              <td>{{ fmtTime(version.submittedAt) }}</td>
+              <td><button class="btn btn-sm btn-ghost" @click="downloadVersion(version)">下载</button></td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
         <div v-if="detail.review" style="margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;">
           <div style="font-weight:600;color:#16283C;margin-bottom:6px;">
             专家评审：{{ detail.review.status === 'COMPLETED' ? '已完成' : '待评审' }}
@@ -186,7 +202,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import api from '../../api'
+import api, { downloadAuthenticatedFile } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { teamStatus, fmtTime } from '../../utils/ui'
 
@@ -205,6 +221,7 @@ const studentResults = ref([])
 
 const detailDialog = ref(false)
 const detail = ref({ team: {}, members: [], teacher: null, work: null })
+const workVersions = ref([])
 const addKw = ref('')
 const addResults = ref([])
 const newMemberId = ref(null)
@@ -334,9 +351,20 @@ async function respondInvite(invite, accept) {
 }
 
 async function viewDetail(id) {
-  const { data } = await api.get(`/team/${id}`)
-  detail.value = data
+  const [detailResult, versionResult] = await Promise.all([
+    api.get(`/team/${id}`),
+    api.get(`/work/${id}/versions`)
+  ])
+  detail.value = detailResult.data
+  workVersions.value = versionResult.data || []
   detailDialog.value = true
+}
+
+async function downloadVersion(version) {
+  await downloadAuthenticatedFile(
+      `/work/version/${version.id}/download`,
+      version.fileName || `作品-v${version.versionNo}`
+  )
 }
 
 async function searchAdd() {

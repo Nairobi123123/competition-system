@@ -61,4 +61,16 @@ export async function openProtectedFile(path) {
   }
 }
 
+export async function downloadAuthenticatedFile(url, fileName = '下载文件') {
+  const response = await api.get(url, { responseType: 'blob' })
+  const objectUrl = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+}
+
 export default api
