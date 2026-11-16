@@ -170,7 +170,7 @@ public class TeamService {
                 .last("limit 1"));
         if (member == null) return Result.fail("组队邀请不存在或已处理");
 
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null || Set.of("CANCELED", "REJECTED").contains(team.getStatus())) {
             return Result.fail("该队伍当前不能继续组队");
         }
@@ -185,6 +185,7 @@ public class TeamService {
             member.setStatus("REJECTED");
         }
         memberMapper.updateById(member);
+        compactMemberRanks(teamId);
 
         workflowService.notify(team.getLeaderId(), accept ? "成员已接受组队邀请" : "成员拒绝组队邀请",
                 UserContext.get().realName() + (accept ? " 已加入队伍“" : " 拒绝了队伍“")
@@ -223,9 +224,10 @@ public class TeamService {
         return Result.ok(list.stream().map(UserView::from).collect(Collectors.toList()));
     }
 
+    @Transactional
     public Result<?> addMember(Long teamId, Map<String, Object> body) {
         Long userId = longValue(body.get("userId"));
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         String permissionError = leaderPermission(team);
         if (permissionError != null) return Result.fail(permissionError);
         if (!editableTeamStatus(team.getStatus())) return Result.fail("当前审核阶段不能修改队员");
@@ -253,6 +255,7 @@ public class TeamService {
         } else {
             return Result.fail("该学生已在队伍中或已收到邀请");
         }
+        compactMemberRanks(teamId);
         workflowService.notify(userId, "新的组队邀请",
                 "队伍“" + team.getTeamName() + "”邀请你加入，请及时处理", "REG", teamId);
         workflowService.record("邀请队员", "TEAM", teamId, "队长邀请队员加入");
@@ -260,8 +263,9 @@ public class TeamService {
         return Result.ok("邀请已发送，等待成员确认");
     }
 
+    @Transactional
     public Result<?> removeMember(Long teamId, Long userId) {
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         String permissionError = leaderPermission(team);
         if (permissionError != null) return Result.fail(permissionError);
         if (!editableTeamStatus(team.getStatus())) return Result.fail("当前审核阶段不能修改队员");
@@ -273,6 +277,7 @@ public class TeamService {
         member.setStatus("REMOVED");
         member.setRespondTime(LocalDateTime.now());
         memberMapper.updateById(member);
+        compactMemberRanks(teamId);
         workflowService.notify(userId, "已从队伍中移除",
                 "你已被移出队伍“" + team.getTeamName() + "”", "REG", teamId);
         workflowService.record("移除队员", "TEAM", teamId, "队长移除队员");
@@ -282,7 +287,7 @@ public class TeamService {
 
     @Transactional
     public Result<?> updateRegistration(Long teamId, Map<String, Object> body) {
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         String permissionError = leaderPermission(team);
         if (permissionError != null) return Result.fail(permissionError);
         if (!editableTeamStatus(team.getStatus())) return Result.fail("当前审核阶段不能修改报名");
@@ -343,11 +348,7 @@ public class TeamService {
             rank++;
         }
 
-        CompTeamMember leader = findMember(teamId, team.getLeaderId());
-        if (leader != null) {
-            leader.setMemberRank(1L);
-            memberMapper.updateById(leader);
-        }
+        compactMemberRanks(teamId);
         team.setTeamName(teamName);
         team.setTeacherId(teacherId);
         team.setTeacherConfirm(0);
@@ -365,7 +366,7 @@ public class TeamService {
 
     @Transactional
     public Result<?> reorderMembers(Long teamId, Map<String, Object> body) {
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         String permissionError = leaderPermission(team);
         if (permissionError != null) return Result.fail(permissionError);
         if (!editableTeamStatus(team.getStatus())) return Result.fail("当前审核阶段不能调整排名");
@@ -388,13 +389,14 @@ public class TeamService {
             member.setMemberRank(rank++);
             memberMapper.updateById(member);
         }
+        compactMemberRanks(teamId);
         workflowService.record("调整成员排名", "TEAM", teamId, "队长更新成员排名");
         return Result.ok("成员排名已更新");
     }
 
     @Transactional
     public Result<?> cancel(Long teamId) {
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         String permissionError = leaderPermission(team);
         if (permissionError != null) return Result.fail(permissionError);
         if (!Set.of("PENDING_MEMBER", "PENDING_TEACHER", "PENDING_COLLEGE", "REJECTED")
@@ -430,9 +432,10 @@ public class TeamService {
         return Result.ok(teamWithNames(teams));
     }
 
+    @Transactional
     public Result<?> confirmTeacher(Long teamId, Map<String, String> body) {
         if (!UserContext.is("TEACHER")) return Result.fail("仅指导教师可以确认指导");
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         if (!Objects.equals(team.getTeacherId(), UserContext.userId())) return Result.fail("你不是该队伍的指导教师");
         if (!"PENDING_TEACHER".equals(team.getStatus())) return Result.fail("该队伍当前不能重复确认");
@@ -476,9 +479,10 @@ public class TeamService {
                 .orderByDesc(CompTeam::getId))));
     }
 
+    @Transactional
     public Result<?> recommend(Long teamId, Map<String, String> body) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以推荐队伍");
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         if (!"APPROVED".equals(team.getStatus())) return Result.fail("仅学院已通过的队伍可以推荐");
         boolean pass = "true".equals(body.get("ok"));
@@ -492,9 +496,10 @@ public class TeamService {
         return Result.ok();
     }
 
+    @Transactional
     public Result<?> auditCollege(Long teamId, Map<String, String> body) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核报名");
-        CompTeam team = teamMapper.selectById(teamId);
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         CompUser admin = userMapper.selectById(UserContext.userId());
         if (admin == null || !Objects.equals(admin.getCollegeId(), team.getCollegeId())) {
@@ -536,6 +541,11 @@ public class TeamService {
         }).collect(Collectors.toList());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("team", team);
+        CompEdition edition = editionMapper.selectById(team.getEditionId());
+        data.put("edition", edition);
+        if (edition != null) {
+            data.put("competition", competitionMapper.selectById(edition.getCompetitionId()));
+        }
         data.put("members", memberDetail);
         data.put("currentMemberStatus", viewer == null ? null : viewer.getStatus());
         if (team.getTeacherId() != null) {
@@ -698,6 +708,24 @@ public class TeamService {
                 .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
         return members.stream().map(CompTeamMember::getMemberRank)
                 .filter(Objects::nonNull).mapToInt(Long::intValue).max().orElse(0) + 1;
+    }
+
+    private void compactMemberRanks(Long teamId) {
+        List<CompTeamMember> members = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
+                .eq(CompTeamMember::getTeamId, teamId)
+                .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
+        members.sort(Comparator
+                .comparingInt((CompTeamMember member) -> "ACCEPTED".equals(member.getStatus()) ? 0 : 1)
+                .thenComparingLong(member -> member.getMemberRank() == null ? Long.MAX_VALUE : member.getMemberRank())
+                .thenComparingLong(CompTeamMember::getId));
+        long rank = 1;
+        for (CompTeamMember member : members) {
+            if (!Objects.equals(member.getMemberRank(), rank)) {
+                member.setMemberRank(rank);
+                memberMapper.updateById(member);
+            }
+            rank++;
+        }
     }
 
     private int normalizedMinSize(CompEdition edition) {

@@ -104,7 +104,7 @@ class TeamServiceTest {
         team.setEditionId(2L);
         team.setTeacherId(10L);
         team.setStatus("PENDING_TEACHER");
-        when(teamMapper.selectById(99L)).thenReturn(team);
+        when(teamMapper.selectByIdForUpdate(99L)).thenReturn(team);
         when(editionMapper.selectById(2L)).thenReturn(teamEdition());
         when(memberMapper.selectCount(any())).thenReturn(1L);
 
