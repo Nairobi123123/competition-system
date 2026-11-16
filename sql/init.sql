@@ -111,7 +111,9 @@ CREATE TABLE comp_team (
   reject_reason   VARCHAR(255),
   teacher_id      BIGINT COMMENT '指导教师用户ID',
   teacher_confirm TINYINT DEFAULT 0 COMMENT '教师是否确认 0否 1是',
-  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_team_teacher_status (teacher_id, status),
+  KEY idx_team_college_status (college_id, status)
 ) COMMENT='参赛队伍表';
 
 CREATE TABLE comp_team_member (
@@ -121,7 +123,8 @@ CREATE TABLE comp_team_member (
   role_in_team VARCHAR(16) DEFAULT 'MEMBER' COMMENT 'LEADER/MEMBER',
   credit_ratio DECIMAL(5,2) DEFAULT 1.00 COMMENT '学分分配比例(队长可配)',
   join_time    DATETIME DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_team_user (team_id, user_id)
+  UNIQUE KEY uk_team_user (team_id, user_id),
+  KEY idx_member_user (user_id)
 ) COMMENT='队伍成员';
 
 -- ------------------------------------------------------------
@@ -150,7 +153,9 @@ CREATE TABLE comp_review_task (
   score           DECIMAL(6,2) COMMENT '总分',
   comment         TEXT COMMENT '评语',
   submit_time     DATETIME,
-  UNIQUE KEY uk_expert_team (expert_id, team_id)
+  UNIQUE KEY uk_expert_team (expert_id, team_id),
+  KEY idx_review_expert_status (expert_id, status),
+  KEY idx_review_team_status (team_id, status)
 ) COMMENT='评审任务';
 
 -- ------------------------------------------------------------
@@ -168,7 +173,9 @@ CREATE TABLE comp_award (
   college_audit_by BIGINT,
   school_audit_by   BIGINT,
   audit_note      VARCHAR(255),
-  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_award_team (team_id),
+  KEY idx_award_status (status, id)
 ) COMMENT='获奖记录';
 
 -- ------------------------------------------------------------
@@ -193,7 +200,9 @@ CREATE TABLE comp_credit_app (
   school_audit_by BIGINT,
   approved_credit DECIMAL(4,1) COMMENT '最终认定学分',
   audit_note      VARCHAR(255),
-  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_credit_award_user (award_id, user_id),
+  KEY idx_credit_status (status, id)
 ) COMMENT='学分认定申请';
 
 -- ------------------------------------------------------------
@@ -207,7 +216,8 @@ CREATE TABLE comp_message (
   type        VARCHAR(32) COMMENT 'SYSTEM/REG/AWARD/CREDIT/REVIEW',
   is_read     TINYINT DEFAULT 0,
   ref_id      BIGINT COMMENT '关联业务ID',
-  create_time  DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time  DATETIME DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_message_user_read (user_id, is_read)
 ) COMMENT='站内消息';
 
 CREATE TABLE comp_audit_log (
@@ -238,7 +248,9 @@ CREATE TABLE comp_fund_app (
                                audit_note      VARCHAR(255) COMMENT '审批意见/驳回原因',
                                bank_name       VARCHAR(64) COMMENT '开户行',          -- 🔥 新增
                                bank_account    VARCHAR(64) COMMENT '银行卡号',        -- 🔥 新增
-                               create_time     DATETIME DEFAULT CURRENT_TIMESTAMP
+                               create_time     DATETIME DEFAULT CURRENT_TIMESTAMP,
+                               UNIQUE KEY uk_fund_invoice (invoice_path),
+                               KEY idx_fund_status (status, id)
 ) COMMENT='经费报销申请表';
 
 
@@ -261,16 +273,16 @@ INSERT INTO comp_major (college_id, name, grade) VALUES
 
 -- 用户
 INSERT INTO comp_user (id, username, password, real_name, college_id, major, class_name, user_type) VALUES
-                                                                                                        (1,'2023001','1234','吴灼斌',1,'软件工程','软工2301','STUDENT'),
-                                                                                                        (2,'2023002','1234','林晓雨',1,'软件工程','软工2301','STUDENT'),
-                                                                                                        (3,'2023003','1234','张子豪',1,'软件工程','软工2302','STUDENT'),
-                                                                                                        (4,'2023004','1234','陈雨欣',2,'计算机科学与技术','计科2301','STUDENT'),
-                                                                                                        (10,'t001','1234','陈建国',1,'软件工程',NULL,'TEACHER'),
-                                                                                                        (11,'t002','1234','李慧敏',1,'软件工程',NULL,'TEACHER'),
-                                                                                                        (20,'c001','1234','王教学',1,NULL,NULL,'COLLEGE_ADMIN'),
-                                                                                                        (30,'s001','1234','赵处长',NULL,NULL,NULL,'SCHOOL_ADMIN'),
-                                                                                                        (40,'e001','1234','周教授',NULL,NULL,NULL,'EXPERT'),
-                                                                                                        (50,'admin','1234','系统管理员',NULL,NULL,NULL,'SYS_ADMIN');
+                                                                                                        (1,'2023001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','吴灼斌',1,'软件工程','软工2301','STUDENT'),
+                                                                                                        (2,'2023002','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','林晓雨',1,'软件工程','软工2301','STUDENT'),
+                                                                                                        (3,'2023003','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','张子豪',1,'软件工程','软工2302','STUDENT'),
+                                                                                                        (4,'2023004','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','陈雨欣',2,'计算机科学与技术','计科2301','STUDENT'),
+                                                                                                        (10,'t001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','陈建国',1,'软件工程',NULL,'TEACHER'),
+                                                                                                        (11,'t002','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','李慧敏',1,'软件工程',NULL,'TEACHER'),
+                                                                                                        (20,'c001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','王教学',1,NULL,NULL,'COLLEGE_ADMIN'),
+                                                                                                        (30,'s001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','赵处长',NULL,NULL,NULL,'SCHOOL_ADMIN'),
+                                                                                                        (40,'e001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','周教授',NULL,NULL,NULL,'EXPERT'),
+                                                                                                        (50,'admin','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','系统管理员',NULL,NULL,NULL,'SYS_ADMIN');
 
 -- 角色关联
 INSERT INTO comp_user_role (user_id, role_code) VALUES
@@ -286,8 +298,8 @@ INSERT INTO competition (id, name, category, level, organizer, description, stat
 
 -- 届次（🔥 这里给校赛的预算设成 500 元，方便演示超支拦截）
 INSERT INTO comp_edition (id, competition_id, year, edition_name, register_start, register_end, work_end, max_team_size, is_team, budget, status) VALUES
-                                                                                                                                                      (1,1,'2026','第十八届蓝桥杯','2026-10-20 00:00:00','2026-11-15 23:59:59',NULL,1,0, 10000.00, 'REGISTERING'),
-                                                                                                                                                      (2,2,'2026','2026年中国大学生计算机设计大赛','2026-11-01 00:00:00','2026-12-10 23:59:59','2027-03-01 23:59:59',3,1, 20000.00, 'NOT_STARTED'),
+                                                                                                                                                      (1,1,'2026','第十八届蓝桥杯','2026-10-20 00:00:00','2026-12-31 23:59:59',NULL,1,0, 10000.00, 'REGISTERING'),
+                                                                                                                                                      (2,2,'2026','2026年中国大学生计算机设计大赛','2026-11-01 00:00:00','2026-12-31 23:59:59','2027-03-01 23:59:59',3,1, 20000.00, 'REGISTERING'),
                                                                                                                                                       (3,3,'2026','2026年校程序设计竞赛','2026-09-01 00:00:00','2026-09-30 23:59:59','2026-10-15 23:59:59',3,1, 500.00, 'ENDED');
 
 -- 通知

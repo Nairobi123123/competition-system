@@ -42,10 +42,16 @@ mvn spring-boot:run
 
 ```text
 用户名：root
-密码：1234
+密码：${DB_PASSWORD:123456}
 ```
 
 生产环境请通过环境变量 `DB_PASSWORD` 修改数据库密码，并更换 `application.yml` 中的 JWT 密钥。
+
+已经部署过旧版数据库时，执行一次：
+
+```powershell
+mysql -u root -p < sql/migrations/2026-11-16_hardening.sql
+```
 
 ## 启动前端
 
@@ -80,7 +86,9 @@ npm run build
 
 ## 安全说明
 
-- 当前密码使用 BCrypt 保存。
+- 初始化账号使用 BCrypt 哈希保存，测试密码仍为 `1234`。
 - 登录认证使用 JWT。
+- 生产环境必须设置 `JWT_SECRET` 和 `CORS_ALLOWED_ORIGINS`。
+- 作品、证书和发票必须通过鉴权文件接口访问，不再公开映射 `/uploads/**`。
 - 对外部署前必须修改默认 JWT 密钥和测试账号密码。
 - 不应将本地日志、上传附件、`.idea`、`node_modules` 或 `target` 放入交付包。
