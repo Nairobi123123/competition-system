@@ -10,6 +10,7 @@ export function statCard(bg, color, ic, num, lbl) {
 /** 状态中文与徽标 */
 export function teamStatus(s) {
   return {
+    PENDING_MEMBER: { text: '组队中', cls: 'st-pending' },
     PENDING_TEACHER: { text: '待老师确认', cls: 'st-pending' },
     PENDING_COLLEGE: { text: '待学院审核', cls: 'st-pending' },
     APPROVED: { text: '已通过', cls: 'st-pass' },

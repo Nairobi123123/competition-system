@@ -91,7 +91,7 @@
           <div style="flex:1;">
             <template v-if="currentTeam.members && currentTeam.members.length > 0">
               <div v-for="(m, index) in currentTeam.members" :key="index" style="font-size:13px; margin-bottom: 6px;">
-                <span style="font-weight:600;">{{ m.realName }}</span>
+                <span style="font-weight:600;">第 {{ m.memberRank }} 位 · {{ m.realName }}</span>
                 <span style="color:var(--ink-3);">({{ m.username }})</span>
                 <span v-if="index === 0" class="badge b-province" style="margin-left:8px; font-size:11px;">队长</span>
               </div>

@@ -13,7 +13,7 @@
             <td><b>{{ compName(e.competitionId) }}</b></td>
             <td>
               {{ e.year }} 届
-              <div style="font-size:12px;color:var(--ink-3)">{{ e.isTeam === 0 ? '个人赛' : `团队赛 · 最多 ${e.maxTeamSize || 3} 人` }}</div>
+              <div style="font-size:12px;color:var(--ink-3)">{{ e.isTeam === 0 ? '个人赛' : `团队赛 · ${e.minTeamSize || 1} 至 ${e.maxTeamSize || 3} 人` }}</div>
             </td>
             <td>{{ fmtTime(e.registerStart) }} ~ {{ fmtTime(e.registerEnd) }}</td>
             <td><span class="badge" :class="edCls(e.status).cls">{{ edCls(e.status).text }}</span></td>
@@ -55,8 +55,12 @@
             <el-option label="个人赛" :value="0" />
           </el-select>
         </el-form-item>
-        <el-form-item label="队伍人数">
-          <el-input-number v-model="edForm.maxTeamSize" :min="1" :max="20" :disabled="edForm.isTeam === 0" />
+        <el-form-item label="人数范围">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <el-input-number v-model="edForm.minTeamSize" :min="1" :max="20" :disabled="edForm.isTeam === 0" />
+            <span>至</span>
+            <el-input-number v-model="edForm.maxTeamSize" :min="1" :max="20" :disabled="edForm.isTeam === 0" />
+          </div>
         </el-form-item>
         <el-form-item label="赛事总预算" required>
           <el-input-number
@@ -130,6 +134,7 @@ function openEdition() {
     editionName: '',
     status: 'REGISTERING',
     isTeam: 1,
+    minTeamSize: 1,
     maxTeamSize: 3,
     budget: 10000
   };

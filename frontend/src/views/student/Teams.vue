@@ -5,6 +5,22 @@
       <button class="btn btn-primary" @click="openCreate">+ 创建队伍</button>
     </div>
 
+    <div v-if="invitations.length" class="panel">
+      <h3>待处理组队邀请（{{ invitations.length }}）</h3>
+      <div v-for="invite in invitations" :key="invite.teamId" class="member-row">
+        <div class="av" style="background:var(--accent)">邀</div>
+        <div class="info">
+          <b>{{ invite.teamName }}</b>
+          <small>{{ invite.competitionName }} · {{ invite.editionName }}</small>
+          <small>队长：{{ invite.leaderName }} · 当前有效成员 {{ invite.memberCount }} 人</small>
+        </div>
+        <div class="row-act">
+          <button class="btn btn-sm btn-teal" @click="respondInvite(invite, true)">接受</button>
+          <button class="btn btn-sm btn-red" @click="respondInvite(invite, false)">拒绝</button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="list.length === 0" class="empty" style="padding:50px 0;">
       <p style="margin-bottom:14px">还没有参加任何队伍</p>
       <button class="btn btn-primary" @click="openCreate">立即创建队伍</button>
@@ -21,6 +37,7 @@
         </div>
         <div class="cc-meta">
           <span>队员 {{ item.memberCount }} 人</span>
+          <span v-if="item.pendingInviteCount > 0">待确认 {{ item.pendingInviteCount }} 人</span>
           <span>指导教师：{{ item.teacherName || '未指定' }}</span>
           <span>📁 作品：{{ item.workTitle || '未提交' }}</span>
         </div>
@@ -30,13 +47,19 @@
       </div>
       <div class="cc-side" style="display:flex;gap:8px;flex-direction:column;align-items:flex-end;">
         <button class="btn btn-sm btn-ghost" @click="viewDetail(item.team.id)">详情</button>
+        <button v-if="item.roleInTeam === 'LEADER' && canEditTeam(item.team.status)" class="btn btn-sm btn-primary" @click="openEdit(item)">
+          {{ item.team.status === 'REJECTED' ? '修改重提' : '编辑报名' }}
+        </button>
+        <button v-if="item.roleInTeam === 'LEADER' && canCancelTeam(item.team.status)" class="btn btn-sm btn-red" @click="cancelTeam(item)">
+          退赛
+        </button>
         <button v-if="canSubmitWork(item.team.status) && !item.hasReview" class="btn btn-sm btn-teal" @click="openWork(item.team.id)">{{ item.workTitle ? '更新作品' : '提交作品' }}</button>
 
       </div>
     </div>
 
     <!-- 创建队伍弹窗 -->
-    <el-dialog v-model="createDialog" title="创建队伍 / 报名" width="640px">
+    <el-dialog v-model="createDialog" :title="editTeamId ? '修改并重新提交报名' : '创建队伍 / 报名'" width="640px">
       <el-form label-width="90px">
         <el-form-item label="选择竞赛" required>
           <el-select v-model="createForm.editionId" placeholder="选择要参加的竞赛届次" style="width:100%;" @change="onEditionChange">
@@ -64,12 +87,15 @@
               </el-checkbox>
             </div>
             <div v-else style="color:var(--ink-3);font-size:12.5px;margin-top:6px;">搜索后可勾选同学院同学加入队伍</div>
+            <div v-if="selectedEdition && selectedEdition.isTeam !== 0" style="font-size:12px;color:var(--ink-3);margin-top:6px;">
+              人数要求：{{ selectedEdition.minTeamSize || 1 }} 至 {{ selectedEdition.maxTeamSize || 3 }} 人。提交后成员需接受邀请。
+            </div>
           </div>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="createDialog=false">取消</el-button>
-        <el-button type="primary" @click="submitCreate">提交报名</el-button>
+        <el-button type="primary" @click="submitCreate">{{ editTeamId ? '保存并重新组队' : '发送邀请并报名' }}</el-button>
       </template>
     </el-dialog>
 
@@ -88,18 +114,26 @@
         <div v-for="m in detail.members" :key="m.userId" class="member-row">
           <div class="av" :style="m.roleInTeam === 'LEADER' ? 'background:var(--accent)' : ''">{{ (m.realName || '?').charAt(0) }}</div>
           <div class="info">
-            <b>{{ m.realName }} <span v-if="m.roleInTeam === 'LEADER'" class="badge st-info">队长</span></b>
+            <b>
+              第 {{ m.memberRank }} 位 · {{ m.realName }}
+              <span v-if="m.roleInTeam === 'LEADER'" class="badge st-info">队长</span>
+              <span class="badge" :class="m.status === 'ACCEPTED' ? 'st-pass' : 'st-pending'">{{ m.status === 'ACCEPTED' ? '已确认' : '待确认' }}</span>
+            </b>
             <small>{{ m.username }}</small>
           </div>
-          <button v-if="isLeader && detail.team.status === 'PENDING_TEACHER' && m.roleInTeam !== 'LEADER'" class="btn btn-sm btn-red" @click="removeMember(m.userId)">移除</button>
+          <div v-if="isLeader && canEditTeam(detail.team.status)" class="row-act">
+            <button v-if="m.status === 'ACCEPTED' && m.memberRank > 1" class="btn btn-sm btn-ghost" @click="moveMember(m, -1)">上移</button>
+            <button v-if="m.status === 'ACCEPTED' && m.memberRank < acceptedMembers.length" class="btn btn-sm btn-ghost" @click="moveMember(m, 1)">下移</button>
+            <button v-if="m.roleInTeam !== 'LEADER'" class="btn btn-sm btn-red" @click="removeMember(m.userId)">移除</button>
+          </div>
         </div>
 
-        <div v-if="isLeader && detail.team.status === 'PENDING_TEACHER'" style="margin-top:12px;display:flex;gap:8px;align-items:center;">
-          <el-input v-model="addKw" placeholder="输入学号搜索添加队员" style="width:200px;" @input="searchAdd" />
+        <div v-if="isLeader && canEditTeam(detail.team.status)" style="margin-top:12px;display:flex;gap:8px;align-items:center;">
+          <el-input v-model="addKw" placeholder="输入学号搜索并发送邀请" style="width:200px;" @input="searchAdd" />
           <el-select v-model="newMemberId" placeholder="选择队员" style="width:180px;">
             <el-option v-for="s in addResults" :key="s.id" :label="s.realName + '（' + s.username + '）'" :value="s.id" />
           </el-select>
-          <button class="btn btn-sm btn-teal" :disabled="!newMemberId" @click="addMember">添加</button>
+          <button class="btn btn-sm btn-teal" :disabled="!newMemberId" @click="addMember">发送邀请</button>
         </div>
 
         <div v-if="detail.work" style="margin-top:16px;padding:12px 14px;background:#F4F6F9;border-radius:8px;">
@@ -153,15 +187,17 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { teamStatus, fmtTime } from '../../utils/ui'
 
 const user = JSON.parse(localStorage.getItem('user') || '{}')
 const route = useRoute()
 const list = ref([])
+const invitations = ref([])
 const editions = ref([])
 
 const createDialog = ref(false)
+const editTeamId = ref(null)
 const createForm = ref({ editionId: null, teamName: '', teacherId: null, memberIds: [] })
 const teacherResults = ref([])
 const studentKw = ref('')
@@ -180,17 +216,25 @@ const fileList = ref([])
 const currentTeamId = ref(null)
 
 const isLeader = computed(() => detail.value.members.some(m => m.userId === Number(user.id) && m.roleInTeam === 'LEADER'))
+const acceptedMembers = computed(() => detail.value.members
+    .filter(m => m.status === 'ACCEPTED')
+    .sort((a, b) => Number(a.memberRank) - Number(b.memberRank)))
 const selectedEdition = computed(() => editions.value.find(item => item.editionId === createForm.value.editionId) || null)
 
 onMounted(load)
 async function load() {
-  const { data } = await api.get('/team/my')
-  list.value = data
+  const [teamResult, inviteResult] = await Promise.all([
+    api.get('/team/my'),
+    api.get('/team/invitations')
+  ])
+  list.value = teamResult.data || []
+  invitations.value = inviteResult.data || []
 }
 function stCls(s) { return teamStatus(s) }
 
 async function openCreate() {
   createDialog.value = true
+  editTeamId.value = null
   createForm.value = { editionId: null, teamName: '', teacherId: null, memberIds: [] }
   studentKw.value = ''
   teacherResults.value = []; studentResults.value = []
@@ -202,6 +246,34 @@ async function openCreate() {
   if (route.query.editionId) createForm.value.editionId = Number(route.query.editionId)
   await loadTeachers()
   onEditionChange()
+}
+
+async function openEdit(item) {
+  const [detailResult, competitionResult] = await Promise.all([
+    api.get(`/team/${item.team.id}`),
+    api.get('/competition/open')
+  ])
+  const current = detailResult.data
+  const edition = competitionResult.data.find(edition => edition.editionId === current.team.editionId)
+  if (!edition) return ElMessage.warning('该届次已不在报名期，无法修改重提')
+
+  editTeamId.value = current.team.id
+  editions.value = competitionResult.data.map(c => ({
+    ...c,
+    editionName: `${c.name} · ${c.editionName || c.year + '届'}`
+  }))
+  createForm.value = {
+    editionId: current.team.editionId,
+    teamName: current.team.teamName,
+    teacherId: current.team.teacherId,
+    memberIds: current.members
+        .filter(member => member.roleInTeam !== 'LEADER' && ['PENDING', 'ACCEPTED'].includes(member.status))
+        .map(member => member.userId)
+  }
+  studentKw.value = ''
+  studentResults.value = []
+  await loadTeachers()
+  createDialog.value = true
 }
 
 function onEditionChange() {
@@ -231,9 +303,31 @@ async function submitCreate() {
   if (!createForm.value.editionId) return ElMessage.warning('请选择竞赛届次')
   if (!createForm.value.teamName.trim()) return ElMessage.warning('请填写队伍名称')
   if (!createForm.value.teacherId) return ElMessage.warning('请选择指导教师')
-  await api.post('/team', createForm.value)
-  ElMessage.success('报名提交成功，等待指导教师确认')
+  if (editTeamId.value) {
+    await api.put(`/team/${editTeamId.value}`, createForm.value)
+    ElMessage.success('报名信息已更新，将按成员确认情况重新流转')
+  } else {
+    await api.post('/team', createForm.value)
+    ElMessage.success('队伍已创建，成员确认且人数达到要求后将通知指导教师')
+  }
   createDialog.value = false
+  load()
+}
+
+async function respondInvite(invite, accept) {
+  let reason = ''
+  if (!accept) {
+    try {
+      const result = await ElMessageBox.prompt('可填写拒绝原因', '拒绝组队邀请', {
+        inputPlaceholder: '可选'
+      })
+      reason = result.value || ''
+    } catch (e) {
+      return
+    }
+  }
+  await api.post(`/team/${invite.teamId}/invitation`, { accept, reason })
+  ElMessage.success(accept ? '已接受组队邀请' : '已拒绝组队邀请')
   load()
 }
 
@@ -254,7 +348,7 @@ async function searchAdd() {
 async function addMember() {
   if (!newMemberId.value) return
   await api.post(`/team/${detail.value.team.id}/add-member`, { userId: newMemberId.value })
-  ElMessage.success('已添加队员')
+  ElMessage.success('组队邀请已发送')
   newMemberId.value = null; addKw.value = ''
   viewDetail(detail.value.team.id)
 }
@@ -262,6 +356,40 @@ async function removeMember(userId) {
   await api.delete(`/team/${detail.value.team.id}/remove-member/${userId}`)
   ElMessage.success('已移除队员')
   viewDetail(detail.value.team.id)
+  load()
+}
+
+async function moveMember(member, direction) {
+  const ordered = acceptedMembers.value.map(item => item.userId)
+  const index = ordered.indexOf(member.userId)
+  const target = index + direction
+  if (index < 0 || target < 0 || target >= ordered.length) return
+  ;[ordered[index], ordered[target]] = [ordered[target], ordered[index]]
+  await api.put(`/team/${detail.value.team.id}/member-order`, { userIds: ordered })
+  ElMessage.success('成员排名已更新')
+  await viewDetail(detail.value.team.id)
+  load()
+}
+
+function canEditTeam(status) {
+  return ['PENDING_MEMBER', 'PENDING_TEACHER', 'REJECTED'].includes(status)
+}
+
+function canCancelTeam(status) {
+  return ['PENDING_MEMBER', 'PENDING_TEACHER', 'PENDING_COLLEGE', 'REJECTED'].includes(status)
+}
+
+async function cancelTeam(item) {
+  try {
+    await ElMessageBox.confirm(`确定退出【${item.team.teamName}】吗？退赛后需要重新组队。`, '退出比赛', {
+      type: 'warning'
+    })
+  } catch (e) {
+    return
+  }
+  await api.post(`/team/${item.team.id}/cancel`)
+  ElMessage.success('已退赛')
+  load()
 }
 
 function openWork(teamId) {
@@ -284,7 +412,7 @@ async function submitWork() {
   fd.append('teamId', currentTeamId.value)
   fd.append('workTitle', workTitle.value || '未命名作品')
   await api.post('/work/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-  ElMessage.success('作品提交成功，已进入专家评审')
+  ElMessage.success('作品提交成功，等待学校分配评审专家')
   workDialog.value = false
   detailDialog.value = false
   load()
