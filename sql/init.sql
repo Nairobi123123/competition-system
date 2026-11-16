@@ -80,6 +80,7 @@ CREATE TABLE comp_edition (
   min_team_size   INT DEFAULT 1 COMMENT '队伍最少人数',
   max_team_size   INT DEFAULT 3 COMMENT '队伍最大人数',
   is_team         TINYINT DEFAULT 1 COMMENT '1团队赛 0个人赛',
+  review_expert_count INT DEFAULT 1 COMMENT '每支作品需要评审的专家人数',
   budget          DECIMAL(10,2) DEFAULT 10000.00 COMMENT '该届次总经费预算',
   status          VARCHAR(16) DEFAULT 'NOT_STARTED' COMMENT 'NOT_STARTED/REGISTERING/IN_PROGRESS/ENDED',
   create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -309,13 +310,14 @@ INSERT INTO comp_user (id, username, password, real_name, college_id, major, cla
                                                                                                         (20,'c001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','王教学',1,NULL,NULL,'COLLEGE_ADMIN'),
                                                                                                         (30,'s001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','赵处长',NULL,NULL,NULL,'SCHOOL_ADMIN'),
                                                                                                         (40,'e001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','周教授',NULL,NULL,NULL,'EXPERT'),
+                                                                                                        (41,'e002','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','林教授',NULL,NULL,NULL,'EXPERT'),
                                                                                                         (50,'admin','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','系统管理员',NULL,NULL,NULL,'SYS_ADMIN');
 
 -- 角色关联
 INSERT INTO comp_user_role (user_id, role_code) VALUES
                                                     (1,'STUDENT'),(2,'STUDENT'),(3,'STUDENT'),(4,'STUDENT'),
                                                     (10,'TEACHER'),(11,'TEACHER'),
-                                                    (20,'COLLEGE_ADMIN'),(30,'SCHOOL_ADMIN'),(40,'EXPERT'),(50,'SYS_ADMIN');
+                                                    (20,'COLLEGE_ADMIN'),(30,'SCHOOL_ADMIN'),(40,'EXPERT'),(41,'EXPERT'),(50,'SYS_ADMIN');
 
 -- 竞赛档案
 INSERT INTO competition (id, name, category, level, organizer, description, status) VALUES
@@ -324,10 +326,10 @@ INSERT INTO competition (id, name, category, level, organizer, description, stat
                                                                                         (3,'校级大学生程序设计竞赛','学科','校级','福州信息工程学院教务处','校内选拔赛，优秀者推荐参加省级比赛','PUBLISHED');
 
 -- 届次（🔥 这里给校赛的预算设成 500 元，方便演示超支拦截）
-INSERT INTO comp_edition (id, competition_id, year, edition_name, register_start, register_end, work_end, min_team_size, max_team_size, is_team, budget, status) VALUES
-                                                                                                                                                      (1,1,'2026','第十八届蓝桥杯','2026-10-20 00:00:00','2026-12-31 23:59:59',NULL,1,1,0, 10000.00, 'REGISTERING'),
-                                                                                                                                                      (2,2,'2026','2026年中国大学生计算机设计大赛','2026-11-01 00:00:00','2026-12-31 23:59:59','2027-03-01 23:59:59',2,3,1, 20000.00, 'REGISTERING'),
-                                                                                                                                                      (3,3,'2026','2026年校程序设计竞赛','2026-09-01 00:00:00','2026-09-30 23:59:59','2026-10-15 23:59:59',1,3,1, 500.00, 'ENDED');
+INSERT INTO comp_edition (id, competition_id, year, edition_name, register_start, register_end, work_end, min_team_size, max_team_size, is_team, review_expert_count, budget, status) VALUES
+                                                                                                                                                      (1,1,'2026','第十八届蓝桥杯','2026-10-20 00:00:00','2026-12-31 23:59:59',NULL,1,1,0,1, 10000.00, 'REGISTERING'),
+                                                                                                                                                      (2,2,'2026','2026年中国大学生计算机设计大赛','2026-11-01 00:00:00','2026-12-31 23:59:59','2027-03-01 23:59:59',2,3,1,2, 20000.00, 'REGISTERING'),
+                                                                                                                                                      (3,3,'2026','2026年校程序设计竞赛','2026-09-01 00:00:00','2026-09-30 23:59:59','2026-10-15 23:59:59',1,3,1,1, 500.00, 'ENDED');
 
 -- 通知
 INSERT INTO comp_notice (edition_id, title, content, publisher_id) VALUES

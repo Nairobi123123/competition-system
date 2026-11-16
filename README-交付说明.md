@@ -53,6 +53,7 @@ mvn spring-boot:run
 mysql -u root -p < sql/migrations/2026-11-16_hardening.sql
 mysql -u root -p < sql/migrations/2026-11-16_team_registration.sql
 mysql -u root -p < sql/migrations/2026-11-16_work_versions.sql
+mysql -u root -p < sql/migrations/2026-11-16_multi_expert_review.sql
 ```
 
 ## 启动前端
@@ -84,6 +85,7 @@ npm run build
 | 学院管理员 | c001 |
 | 学校管理员 | s001 |
 | 评审专家 | e001 |
+| 评审专家 | e002 |
 | 系统管理员 | admin |
 
 ## 安全说明
