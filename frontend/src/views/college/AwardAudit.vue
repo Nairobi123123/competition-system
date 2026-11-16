@@ -60,15 +60,19 @@ async function load() {
 
 async function audit(row, pass) {
   let note = ''
-  if (pass) {
-    await ElMessageBox.confirm(`确认核验通过【${row.teamName}】的获奖证书吗？`, '学院初核', {
-      type: 'warning'
-    })
-  } else {
-    const result = await ElMessageBox.prompt('请填写驳回原因', '驳回获奖', {
-      inputValidator: value => value?.trim() ? true : '请填写驳回原因'
-    })
-    note = result.value.trim()
+  try {
+    if (pass) {
+      await ElMessageBox.confirm(`确认核验通过【${row.teamName}】的获奖证书吗？`, '学院初核', {
+        type: 'warning'
+      })
+    } else {
+      const result = await ElMessageBox.prompt('请填写驳回原因', '驳回获奖', {
+        inputValidator: value => value?.trim() ? true : '请填写驳回原因'
+      })
+      note = result.value.trim()
+    }
+  } catch (e) {
+    return
   }
 
   await api.post(`/award/${row.id}/audit-college`, { pass: String(pass), note })

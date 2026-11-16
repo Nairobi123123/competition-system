@@ -53,15 +53,19 @@ async function load() { const { data } = await api.get('/award/pending-school');
 onMounted(load)
 async function audit(row, pass) {
   let note = ''
-  if (pass) {
-    await ElMessageBox.confirm(`确认复核通过【${row.teamName}】的获奖记录吗？`, '学校复核', {
-      type: 'warning'
-    })
-  } else {
-    const result = await ElMessageBox.prompt('请填写驳回原因', '驳回获奖', {
-      inputValidator: value => value?.trim() ? true : '请填写驳回原因'
-    })
-    note = result.value.trim()
+  try {
+    if (pass) {
+      await ElMessageBox.confirm(`确认复核通过【${row.teamName}】的获奖记录吗？`, '学校复核', {
+        type: 'warning'
+      })
+    } else {
+      const result = await ElMessageBox.prompt('请填写驳回原因', '驳回获奖', {
+        inputValidator: value => value?.trim() ? true : '请填写驳回原因'
+      })
+      note = result.value.trim()
+    }
+  } catch (e) {
+    return
   }
   await api.post(`/award/${row.id}/audit-school`, { pass: String(pass), note })
   ElMessage.success(pass ? '复核通过，学生现在可以申请学分' : '已驳回')
