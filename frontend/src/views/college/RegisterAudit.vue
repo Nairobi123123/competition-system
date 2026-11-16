@@ -1,0 +1,170 @@
+<template>
+  <div>
+    <div class="panel">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; flex-wrap: wrap; gap: 12px;">
+        <div>
+          <h3>学院报名审核</h3>
+          <p style="color:var(--ink-3);font-size:12.5px;margin: 0;">指导教师已确认的队伍进入本环节，审核通过后进入校级推荐。</p>
+        </div>
+
+        <!-- 🔥 级联筛选 -->
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <!-- 1. 竞赛库下拉 -->
+          <el-select
+              v-model="selectedCompId"
+              placeholder="选择竞赛库"
+              clearable
+              filterable
+              style="width: 220px"
+              @change="handleCompChange"
+          >
+            <el-option
+                v-for="comp in filterOptions"
+                :key="comp.id"
+                :label="comp.name"
+                :value="comp.id"
+            />
+          </el-select>
+
+          <!-- 2. 届次下拉 -->
+          <el-select
+              v-if="selectedCompId"
+              v-model="selectedEditionId"
+              placeholder="选择具体届次（全部）"
+              clearable
+              filterable
+              style="width: 220px"
+          >
+            <el-option
+                v-for="edition in availableEditions"
+                :key="edition.id"
+                :label="edition.name"
+                :value="edition.id"
+            />
+          </el-select>
+        </div>
+      </div>
+
+      <el-empty v-if="filteredList.length === 0" description="暂无符合条件的待审核报名" />
+      <table class="tbl" v-else>
+        <thead>
+        <tr>
+          <th>队伍名称</th>
+          <th>队长</th>
+          <th>学号</th>
+          <th>所属竞赛</th>
+          <th>报名届次</th> <!-- 🔥 增加了届次列 -->
+          <th>指导教师</th>
+          <th>申请时间</th>
+          <th>操作</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr v-for="t in filteredList" :key="t.id">
+          <td><b>{{ t.teamName }}</b></td>
+          <td>{{ t.leaderName }}</td>
+          <td>{{ t.leaderUsername }}</td>
+          <td>{{ t.competitionName || '未知竞赛' }}</td>
+          <td>{{ t.editionName || '未知届次' }}</td> <!-- 🔥 展示届次 -->
+          <td>{{ t.teacherName || '未指定' }}</td>
+          <td>{{ fmtTime(t.createTime) }}</td>
+          <td class="row-act">
+            <button class="btn btn-sm btn-ghost" @click="showDetail(t)">查看详情</button>
+            <button class="btn btn-sm btn-teal" @click="audit(t, true)">通过</button>
+            <button class="btn btn-sm btn-red" @click="audit(t, false)">驳回</button>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 🔥 详情弹窗 -->
+    <el-dialog v-model="detailDialog" title="队伍报名详情" width="500px">
+      <div v-if="currentTeam" class="apply-card">
+        <div class="row"><span class="k">队伍名称</span><b>{{ currentTeam.teamName }}</b></div>
+        <div class="row"><span class="k">所属竞赛</span><b>{{ currentTeam.competitionName }}</b></div>
+        <div class="row"><span class="k">报名届次</span><b>{{ currentTeam.editionName }}</b></div>
+        <div class="row"><span class="k">指导教师</span><b>{{ currentTeam.teacherName || '无' }}</b></div>
+
+        <div class="row" style="margin-top: 16px; border-top: 1px solid #eee; padding-top: 16px;">
+          <span class="k">队伍成员</span>
+          <div style="flex:1;">
+            <template v-if="currentTeam.members && currentTeam.members.length > 0">
+              <div v-for="(m, index) in currentTeam.members" :key="index" style="font-size:13px; margin-bottom: 6px;">
+                <span style="font-weight:600;">{{ m.realName }}</span>
+                <span style="color:var(--ink-3);">({{ m.username }})</span>
+                <span v-if="index === 0" class="badge b-province" style="margin-left:8px; font-size:11px;">队长</span>
+              </div>
+            </template>
+            <span v-else style="color:var(--ink-3); font-size:13px;">暂无成员明细</span>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="detailDialog = false">关闭</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import api from '../../api'
+import { ElMessage } from 'element-plus'
+import { fmtTime } from '../../utils/ui'
+
+const list = ref([])
+const filterOptions = ref([])
+const selectedCompId = ref('')
+const selectedEditionId = ref('') // 🔥 选中的届次ID
+
+const detailDialog = ref(false)
+const currentTeam = ref(null)
+
+// 🔥 根据选中的竞赛，计算出有哪些届次
+const availableEditions = computed(() => {
+  if (!selectedCompId.value) return []
+  const comp = filterOptions.value.find(c => c.id === selectedCompId.value)
+  return comp ? comp.editions : []
+})
+
+// 切换竞赛时，清空届次
+function handleCompChange() {
+  selectedEditionId.value = ''
+}
+
+onMounted(async () => {
+  await load()
+  try {
+    const { data } = await api.get('/credit/competition/filter-options')
+    filterOptions.value = data
+  } catch (e) {
+    console.error("获取字典失败", e)
+  }
+})
+
+async function load() {
+  const { data } = await api.get('/team/pending-college')
+  list.value = data
+}
+
+// 🔥 最终过滤逻辑：匹配竞赛ID 和 届次ID
+const filteredList = computed(() => {
+  return list.value.filter(t => {
+    if (selectedCompId.value && t.competitionId !== selectedCompId.value) return false
+    if (selectedEditionId.value && t.editionId !== selectedEditionId.value) return false
+    return true
+  })
+})
+
+function showDetail(team) {
+  currentTeam.value = { ...team }
+  detailDialog.value = true
+}
+
+async function audit(t, pass) {
+  await api.post(`/team/${t.id}/audit-college`, { pass: String(pass) })
+  ElMessage.success(pass ? '已通过，进入校级推荐' : '已驳回')
+  load()
+}
+</script>

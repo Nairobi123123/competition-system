@@ -1,0 +1,159 @@
+<template>
+  <div>
+    <div class="panel" style="display:flex;justify-content:space-between;align-items:center;padding:14px 22px;">
+      <h3 style="margin:0">竞赛届次与通知</h3>
+      <button class="btn btn-primary" @click="openEdition">+ 新建届次</button>
+    </div>
+
+    <div class="panel" style="padding:0">
+      <table class="tbl">
+        <thead><tr><th>竞赛</th><th>届次</th><th>报名时间</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="e in editions" :key="e.id">
+            <td><b>{{ compName(e.competitionId) }}</b></td>
+            <td>
+              {{ e.year }} 届
+              <div style="font-size:12px;color:var(--ink-3)">{{ e.isTeam === 0 ? '个人赛' : `团队赛 · 最多 ${e.maxTeamSize || 3} 人` }}</div>
+            </td>
+            <td>{{ fmtTime(e.registerStart) }} ~ {{ fmtTime(e.registerEnd) }}</td>
+            <td><span class="badge" :class="edCls(e.status).cls">{{ edCls(e.status).text }}</span></td>
+            <td class="row-act">
+              <button class="btn btn-sm btn-ghost" @click="publishNotice(e)">发布通知</button>
+              <button class="btn btn-sm btn-ghost" @click="editEdition(e)">编辑</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <h3>已发布通知</h3>
+      <el-empty v-if="notices.length === 0" description="暂无通知" />
+      <div v-for="n in notices" :key="n.id" class="member-row">
+        <div class="av" style="background:var(--accent)">通</div>
+        <div class="info"><b>{{ n.title }}</b><small>{{ n.content }}</small></div>
+        <span style="color:var(--ink-3);font-size:12px;flex-shrink:0;">{{ fmtTime(n.createTime) }}</span>
+      </div>
+      <div style="margin-top:12px;"><button class="btn btn-teal" @click="openNotice">+ 发布新通知</button></div>
+    </div>
+
+    <el-dialog v-model="edDialog" title="新建/编辑届次" width="520px">
+      <el-form label-width="90px">
+        <el-form-item label="所属竞赛" required>
+          <el-select v-model="edForm.competitionId" style="width:100%">
+            <el-option v-for="c in comps" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="届次年"><el-input v-model="edForm.year" placeholder="如 2026" /></el-form-item>
+        <el-form-item label="届次名称"><el-input v-model="edForm.editionName" placeholder="如 2026校程序设计竞赛" /></el-form-item>
+        <el-form-item label="报名开始"><el-date-picker v-model="edForm.registerStart" type="datetime" style="width:100%" value-format="YYYY-MM-DD HH:mm:ss" /></el-form-item>
+        <el-form-item label="报名截止"><el-date-picker v-model="edForm.registerEnd" type="datetime" style="width:100%" value-format="YYYY-MM-DD HH:mm:ss" /></el-form-item>
+        <el-form-item label="作品截止"><el-date-picker v-model="edForm.workEnd" type="datetime" style="width:100%" value-format="YYYY-MM-DD HH:mm:ss" /></el-form-item>
+        <el-form-item label="参赛形式">
+          <el-select v-model="edForm.isTeam" style="width:100%">
+            <el-option label="团队赛" :value="1" />
+            <el-option label="个人赛" :value="0" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="队伍人数">
+          <el-input-number v-model="edForm.maxTeamSize" :min="1" :max="20" :disabled="edForm.isTeam === 0" />
+        </el-form-item>
+        <el-form-item label="赛事总预算" required>
+          <el-input-number
+              v-model="edForm.budget"
+              :min="0"
+              :precision="2"
+              :step="1000"
+              style="width: 100%;"
+          />
+          <div style="font-size:12px;color:var(--ink-3);margin-top:4px">此预算将用于控制该比赛所有队伍的报销总额。</div>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="edForm.status" style="width:100%">
+            <el-option label="报名中" value="REGISTERING" /><el-option label="未开始" value="NOT_STARTED" /><el-option label="已结束" value="ENDED" />
+          </el-select>
+          <div style="font-size:12px;color:var(--ink-3);margin-top:4px">保存届次后会自动发布所属竞赛，学生即可在竞赛库查看。</div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="edDialog=false">取消</el-button>
+        <el-button type="primary" @click="submitEdition">{{ edForm.status === 'REGISTERING' ? '保存并开放报名' : '保存届次' }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="noticeDialog" title="发布通知" width="520px">
+      <el-form label-width="80px">
+        <el-form-item label="标题"><el-input v-model="noticeForm.title" /></el-form-item>
+        <el-form-item label="内容"><el-input v-model="noticeForm.content" type="textarea" :rows="3" /></el-form-item>
+        <el-form-item label="关联届次">
+          <el-select v-model="noticeForm.editionId" style="width:100%">
+            <el-option v-for="e in editions" :key="e.id" :label="e.editionName" :value="e.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="noticeDialog=false">取消</el-button>
+        <el-button type="primary" @click="submitNotice">发布</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import api from '../../api'
+import { ElMessage } from 'element-plus'
+import { fmtTime } from '../../utils/ui'
+
+const comps = ref([])
+const editions = ref([])
+const notices = ref([])
+const edDialog = ref(false)
+const edForm = ref({})
+const noticeDialog = ref(false)
+const noticeForm = ref({ title: '', content: '', editionId: null })
+
+onMounted(async () => {
+  const [c, e, n] = await Promise.all([api.get('/competition/all'), api.get('/competition/editions-all'), api.get('/notice/all')])
+  comps.value = c.data
+  editions.value = e.data || []
+  notices.value = n.data || []
+})
+function compName(id) { return comps.value.find(c => c.id === id)?.name || '竞赛信息待补全' }
+function edCls(s) {
+  return { REGISTERING: { text: '报名中', cls: 'st-pending' }, NOT_STARTED: { text: '未开始', cls: 'st-info' }, IN_PROGRESS: { text: '进行中', cls: 'st-pending' }, ENDED: { text: '已结束', cls: 'st-pass' } }[s] || { text: '状态更新中', cls: 'st-info' }
+}
+function openEdition() {
+  edForm.value = {
+    competitionId: null,
+    year: '2026',
+    editionName: '',
+    status: 'REGISTERING',
+    isTeam: 1,
+    maxTeamSize: 3,
+    budget: 10000
+  };
+  edDialog.value = true
+}
+function editEdition(e) { edForm.value = { ...e }; edDialog.value = true }
+async function submitEdition() {
+  await api.post('/competition/edition', edForm.value)
+  ElMessage.success(edForm.value.status === 'REGISTERING' ? '届次已开放报名，所属竞赛已发布' : '届次已保存')
+  edDialog.value = false
+  const [editionResult, competitionResult] = await Promise.all([
+    api.get('/competition/editions-all'),
+    api.get('/competition/all')
+  ])
+  editions.value = editionResult.data
+  comps.value = competitionResult.data
+}
+function publishNotice(e) { noticeForm.value = { title: e.editionName + ' 报名通知', content: '', editionId: e.id }; noticeDialog.value = true }
+function openNotice() { noticeForm.value = { title: '', content: '', editionId: null }; noticeDialog.value = true }
+async function submitNotice() {
+  await api.post('/notice', noticeForm.value)
+  ElMessage.success('通知已发布')
+  noticeDialog.value = false
+  const { data } = await api.get('/notice/all')
+  notices.value = data
+}
+</script>

@@ -1,0 +1,336 @@
+<template>
+  <div>
+    <div class="panel" style="padding:14px 22px">
+      <div class="review-tabs" style="display:flex;gap:22px;align-items:center">
+      </div>
+        <div class="tab" :class="{ on: activeTab === 'assign' }" @click="activeTab = 'assign'">评审任务分配</div>
+        <div class="tab" :class="{ on: activeTab === 'award' }" @click="activeTab = 'award'">获奖登记与认定</div>
+      </div>
+    </div>
+
+    <div v-if="activeTab === 'assign'" class="panel">
+      <h3>评审任务分配</h3>
+      <p class="panel-tip">学院审核通过的队伍（且已提交作品），可在此分配评审专家。</p>
+
+      <el-empty v-if="unassignedWorks.length === 0" description="暂无待分配的作品（请确保学生已提交作品且学院已审核通过）" />
+
+      <table v-else class="tbl">
+        <thead>
+        <tr>
+          <th>作品名称</th>
+          <th>参赛队伍</th>
+          <th>文件</th>
+          <th>版本</th>
+          <th>提交时间</th>
+          <th>操作</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr v-for="work in unassignedWorks" :key="work.teamId">
+          <td><b>{{ work.workTitle }}</b></td>
+          <td>{{ work.teamName }}</td>
+          <td>{{ work.fileName }}</td>
+          <td>第 {{ work.version }} 版</td>
+          <td>{{ fmtTime(work.submitTime) }}</td>
+          <td class="row-act">
+            <!--  每一行直接选专家 -->
+            <el-select
+                v-model="work.selectedExpertId"
+                placeholder="选择专家"
+                size="small"
+                style="width: 150px; margin-right: 8px;"
+            >
+              <el-option
+                  v-for="expert in experts"
+                  :key="expert.id"
+                  :label="expert.realName"
+                  :value="expert.id"
+              />
+            </el-select>
+            <button
+                class="btn btn-sm btn-teal"
+                :disabled="!work.selectedExpertId"
+                @click="assignReview(work)"
+            >
+              确认分配
+            </button>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div v-if="activeTab === 'award'">
+      <div class="panel">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <h3>专家评分汇总与获奖登记</h3>
+            <p class="panel-tip" style="margin: 0;">学校管理员结合排名和官方结果确定获奖。登记后将直接下发学分。</p>
+          </div>
+
+          <!-- 级联筛选区 -->
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <el-select
+                v-model="selectedCompId"
+                placeholder="搜索或选择竞赛库"
+                clearable
+                filterable
+                style="width: 240px"
+                @change="handleCompChange"
+            >
+              <el-option v-for="comp in filterOptions" :key="comp.id" :label="comp.name" :value="comp.id" />
+            </el-select>
+
+            <el-select
+                v-if="selectedCompId"
+                v-model="selectedEditionId"
+                placeholder="搜索或选择具体届次"
+                clearable
+                filterable
+                style="width: 240px"
+            >
+              <el-option v-for="edition in availableEditions" :key="edition.id" :label="edition.name" :value="edition.id" />
+            </el-select>
+          </div>
+        </div>
+
+        <el-empty v-if="filteredScoreGroups.length === 0" description="暂无符合条件的队伍数据" />
+        <div v-else>
+          <section v-for="group in filteredScoreGroups" :key="group.key" class="score-group">
+            <div class="score-group-head">
+              <div>
+                <b>{{ group.competitionName }}</b>
+                <span class="badge" :class="levelBadgeClass(group.level)">{{ group.level || '未分级' }}</span>
+                <div class="score-group-meta">{{ group.editionName }} · {{ group.rows.length }} 支队伍 · 按分数降序</div>
+              </div>
+            </div>
+            <table class="tbl">
+              <thead><tr><th>参赛队伍</th><th>专家评分</th><th>评审意见</th><th>获奖状态</th><th>操作</th></tr></thead>
+              <tbody>
+              <tr v-for="item in group.rows" :key="item.teamId">
+                <td><b>{{ item.teamName }}</b></td>
+                <td><strong style="color:var(--accent);font-size:16px">{{ item.score }}</strong></td>
+                <td style="max-width:300px">{{ item.comment || '暂无评审意见' }}</td>
+                <td><span class="badge" :class="awardStatusInfo(item.awardStatus).cls">{{ awardStatusInfo(item.awardStatus).text }}</span></td>
+                <td class="row-act">
+                  <button v-if="!item.awardStatus" class="btn btn-sm btn-teal" @click="openAwardDialog(item)">登记获奖</button>
+                  <span v-else-if="item.awardLevel" style="font-size:12px;color:var(--ink-3)">{{ item.awardLevel }}</span>
+                </td>
+              </tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+      </div>
+
+      <el-dialog v-model="awardDialog" title="登记获奖信息" width="560px">
+        <div v-if="selectedScore" class="apply-card" style="margin-bottom:16px">
+          <div class="row"><span class="k">竞赛</span><b>{{ selectedScore.competitionName }}</b></div>
+          <div class="row"><span class="k">届次</span><b>{{ selectedScore.editionName }}</b></div>
+          <div class="row"><span class="k">参赛队伍</span><b>{{ selectedScore.teamName }}</b></div>
+          <div class="row"><span class="k">专家评分</span><b style="color:var(--accent)">{{ selectedScore.score }} 分</b></div>
+        </div>
+        <el-form label-width="90px">
+          <el-form-item label="获奖级别" required>
+            <el-select v-model="awardForm.levelPrefix" style="width:180px" @change="resetAwardRank">
+              <el-option label="国家级" value="国家级" />
+              <el-option label="省级" value="省级" />
+              <el-option label="校级" value="校级" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="获奖等级" required>
+            <el-select v-model="awardForm.rank" style="width:180px">
+              <el-option v-for="rank in awardRanks" :key="rank" :label="rank" :value="rank" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="获奖证书" required>
+            <el-upload :auto-upload="false" :limit="1" :on-change="onCertificateChange" :file-list="certificateFiles">
+              <el-button size="small" type="primary" plain>选择证书</el-button>
+            </el-upload>
+            <span v-if="certificateFileName" style="margin-left:10px;font-size:12px;color:var(--ok)">{{ certificateFileName }} 已上传</span>
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="awardDialog=false">取消</el-button>
+          <el-button type="primary" :disabled="!certificatePath || savingAward" @click="submitAward">
+            {{ savingAward ? '提交中' : '登记并自动发放学分' }}
+          </el-button>
+        </template>
+      </el-dialog>
+    </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import api from '../../api'
+import { ElMessage } from 'element-plus'
+import { auditStatus, fmtTime } from '../../utils/ui'
+
+const route = useRoute()
+//  默认进入分配页面
+const activeTab = ref(['assign', 'award'].includes(route.query.tab) ? route.query.tab : 'assign')
+
+const experts = ref([])
+const unassignedWorks = ref([])
+const scoreboard = ref([])
+
+// 级联字典数据
+const filterOptions = ref([])
+const selectedCompId = ref('')
+const selectedEditionId = ref('')
+
+// 计算当前选中的竞赛下，有哪些届次
+const availableEditions = computed(() => {
+  if (!selectedCompId.value) return []
+  const comp = filterOptions.value.find(c => c.id === selectedCompId.value)
+  return comp ? comp.editions : []
+})
+
+// 切换竞赛时，清空已选届次
+function handleCompChange() {
+  selectedEditionId.value = ''
+}
+
+// 表单相关
+const awardForm = ref({ teamId: null, levelPrefix: '校级', rank: '一等奖' })
+const awardDialog = ref(false)
+const certificateFiles = ref([])
+const certificatePath = ref('')
+const certificateFileName = ref('')
+const savingAward = ref(false)
+const selectedScore = computed(() => scoreboard.value.find(item => item.teamId === awardForm.value.teamId) || null)
+const awardRanks = computed(() => {
+  if (awardForm.value.levelPrefix === '国家级' || awardForm.value.levelPrefix === '省级') {
+    return ['一等奖', '二等奖', '三等奖']
+  }
+  return ['一等奖', '二等奖']
+})
+
+// 核心过滤展示逻辑
+const scoreGroups = computed(() => {
+  const groups = new Map()
+  for (const item of scoreboard.value) {
+    const key = `${item.competitionId}-${item.editionId}`
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key, competitionId: item.competitionId, editionId: item.editionId,
+        competitionName: item.competitionName, editionName: item.editionName,
+        level: item.level, rows: []
+      })
+    }
+    groups.get(key).rows.push(item)
+  }
+  return [...groups.values()]
+      .sort((a, b) => a.competitionName.localeCompare(b.competitionName, 'zh-CN') || a.editionId - b.editionId)
+      .map(group => ({
+        ...group,
+        rows: group.rows.sort((a, b) => Number(b.score) - Number(a.score))
+      }))
+})
+
+const filteredScoreGroups = computed(() => {
+  return scoreGroups.value.filter(g => {
+    if (selectedCompId.value && g.competitionId !== selectedCompId.value) return false
+    if (selectedEditionId.value && g.editionId !== selectedEditionId.value) return false
+    return true
+  })
+})
+
+// 页面初始化
+onMounted(async () => {
+  await loadAll()
+  try {
+    const { data } = await api.get('/credit/competition/filter-options')
+    filterOptions.value = data
+  } catch (e) {
+    console.error("获取竞赛级联字典失败", e)
+  }
+})
+
+async function loadAll() {
+  const [expertResult, workResult, scoreResult] = await Promise.all([
+    api.get('/review/experts'),
+    api.get('/review/unassigned'),
+    api.get('/award/scoreboard')
+  ])
+
+  experts.value = expertResult.data
+  unassignedWorks.value = workResult.data
+
+  // 🔥 为每一个待分配作品默认选中第一个专家，省去老师重复点击
+  if (experts.value.length > 0) {
+    unassignedWorks.value.forEach(w => {
+      if (!w.selectedExpertId) w.selectedExpertId = experts.value[0].id
+    })
+  }
+
+  scoreboard.value = scoreResult.data
+}
+
+async function assignReview(work) {
+  await api.post('/review/assign', { teamId: work.teamId, expertId: work.selectedExpertId })
+  ElMessage.success('评审任务已成功分配给该专家')
+  loadAll()
+}
+
+async function onCertificateChange(file) {
+  certificateFiles.value = [file]
+  const formData = new FormData()
+  formData.append('file', file.raw)
+  const { data } = await api.post('/award/certificate', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+  certificatePath.value = data.path
+  certificateFileName.value = data.fileName
+}
+
+function openAwardDialog(item) {
+  awardForm.value = {
+    teamId: item.teamId,
+    levelPrefix: ['国家级', '省级', '校级'].includes(item.level) ? item.level : '校级',
+    rank: '一等奖'
+  }
+  certificatePath.value = ''
+  certificateFileName.value = ''
+  certificateFiles.value = []
+  awardDialog.value = true
+}
+
+async function submitAward() {
+  savingAward.value = true
+  try {
+    // 把级别和等级拼起来，比如拼成“国家级一等奖”
+    const fullAwardLevel = `${awardForm.value.levelPrefix}${awardForm.value.rank}`
+
+    await api.post('/award', {
+      teamId: awardForm.value.teamId,
+      awardLevel: fullAwardLevel, // 传拼接后的全称
+      awardRank: awardForm.value.rank,
+      certificatePath: certificatePath.value
+    })
+    ElMessage.success('登记成功！对应学分已自动发放给团队成员。')
+    awardDialog.value = false
+    awardForm.value.teamId = null
+    certificatePath.value = ''
+    certificateFileName.value = ''
+    certificateFiles.value = []
+    await loadAll()
+  } finally {
+    savingAward.value = false
+  }
+}
+
+function resetAwardRank() {
+  awardForm.value.rank = awardRanks.value[0]
+}
+
+function awardStatusInfo(status) {
+  if (!status) return { text: '未登记获奖', cls: 'st-info' }
+  return auditStatus(status)
+}
+
+function levelBadgeClass(level) {
+  return { 国家级: 'b-national', 省级: 'b-province', 校级: 'b-school' }[level] || 'b-school'
+}
+</script>

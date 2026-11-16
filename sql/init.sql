@@ -1,0 +1,329 @@
+-- ============================================================
+-- 高校大学生学科竞赛管理系统 数据库脚本
+-- DB: MySQL 8.x / 9.x
+-- 字符集: utf8mb4
+-- ============================================================
+
+DROP DATABASE IF EXISTS competition_system;
+CREATE DATABASE competition_system DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE competition_system;
+
+-- ------------------------------------------------------------
+-- 1. 组织架构：学院、专业
+-- ------------------------------------------------------------
+CREATE TABLE comp_college (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name        VARCHAR(64) NOT NULL COMMENT '学院名称',
+  short_name  VARCHAR(32) COMMENT '简称',
+  dean        VARCHAR(32) COMMENT '院长/负责人',
+  create_time  DATETIME DEFAULT CURRENT_TIMESTAMP,
+  update_time  DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) COMMENT='学院表';
+
+CREATE TABLE comp_major (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  college_id  BIGINT NOT NULL,
+  name        VARCHAR(64) NOT NULL COMMENT '专业名称',
+  grade       VARCHAR(8) COMMENT '年级',
+  create_time  DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='专业表';
+
+-- ------------------------------------------------------------
+-- 2. 用户与角色
+-- ------------------------------------------------------------
+CREATE TABLE comp_user (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  username    VARCHAR(64) NOT NULL UNIQUE COMMENT '登录账号(学号/工号)',
+  password    VARCHAR(128) NOT NULL DEFAULT '123456' COMMENT '密码(BCrypt)',
+  real_name   VARCHAR(32) NOT NULL COMMENT '真实姓名',
+  college_id  BIGINT COMMENT '所属学院(教师/学生)',
+  major       VARCHAR(64) COMMENT '专业(学生)',
+  class_name  VARCHAR(64) COMMENT '班级',
+  phone       VARCHAR(20),
+  email       VARCHAR(64),
+  user_type   VARCHAR(16) NOT NULL COMMENT 'STUDENT/TEACHER/COLLEGE_ADMIN/SCHOOL_ADMIN/EXPERT/SYS_ADMIN',
+  status      TINYINT DEFAULT 1 COMMENT '1启用 0禁用',
+  create_time  DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='用户表';
+
+CREATE TABLE comp_user_role (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id     BIGINT NOT NULL,
+  role_code   VARCHAR(32) NOT NULL COMMENT '角色编码',
+  UNIQUE KEY uk_user_role (user_id, role_code)
+) COMMENT='用户角色关联';
+
+-- ------------------------------------------------------------
+-- 3. 竞赛档案 + 届次
+-- ------------------------------------------------------------
+CREATE TABLE competition (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name            VARCHAR(128) NOT NULL COMMENT '竞赛名称',
+  category        VARCHAR(32) COMMENT '类别(学科/文艺/体育/创业)',
+  level           VARCHAR(16) NOT NULL COMMENT '国家级/省级/校级/院级',
+  organizer       VARCHAR(128) COMMENT '主办单位',
+  description     TEXT COMMENT '竞赛简介',
+  rules           TEXT COMMENT '竞赛规则',
+  status          VARCHAR(16) DEFAULT 'DRAFT' COMMENT 'DRAFT/PUBLISHED/CLOSED',
+  create_by       BIGINT,
+  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='竞赛档案表';
+
+CREATE TABLE comp_edition (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  competition_id  BIGINT NOT NULL,
+  year            VARCHAR(8) NOT NULL COMMENT '届次年份 如2026',
+  edition_name    VARCHAR(128) COMMENT '届次名称 如 第十八届蓝桥杯',
+  register_start DATETIME COMMENT '报名开始',
+  register_end    DATETIME COMMENT '报名截止',
+  work_end        DATETIME COMMENT '作品提交截止',
+  max_team_size   INT DEFAULT 3 COMMENT '队伍最大人数',
+  is_team         TINYINT DEFAULT 1 COMMENT '1团队赛 0个人赛',
+  budget          DECIMAL(10,2) DEFAULT 10000.00 COMMENT '该届次总经费预算',
+  status          VARCHAR(16) DEFAULT 'NOT_STARTED' COMMENT 'NOT_STARTED/REGISTERING/IN_PROGRESS/ENDED',
+  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='竞赛届次表';
+
+-- ------------------------------------------------------------
+-- 4. 通知公告
+-- ------------------------------------------------------------
+CREATE TABLE comp_notice (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  edition_id  BIGINT COMMENT '关联届次(可空=全站通知)',
+  title       VARCHAR(128) NOT NULL,
+  content     TEXT,
+  publisher_id BIGINT,
+  status      VARCHAR(16) DEFAULT 'PUBLISHED',
+  create_time  DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='通知公告';
+
+-- ------------------------------------------------------------
+-- 5. 报名：队伍 + 队员 + 指导教师
+-- ------------------------------------------------------------
+CREATE TABLE comp_team (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  edition_id      BIGINT NOT NULL,
+  team_name       VARCHAR(64) NOT NULL,
+  leader_id       BIGINT NOT NULL COMMENT '队长用户ID',
+  college_id      BIGINT NOT NULL COMMENT '所属学院(队长所在学院)',
+  status          VARCHAR(16) DEFAULT 'PENDING_TEACHER'
+                  COMMENT 'PENDING_TEACHER待老师确认/PENDING_COLLEGE待学院审核/APPROVED已通过/REJECTED已驳回/CANCELED已取消',
+  reject_reason   VARCHAR(255),
+  teacher_id      BIGINT COMMENT '指导教师用户ID',
+  teacher_confirm TINYINT DEFAULT 0 COMMENT '教师是否确认 0否 1是',
+  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='参赛队伍表';
+
+CREATE TABLE comp_team_member (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  team_id     BIGINT NOT NULL,
+  user_id     BIGINT NOT NULL,
+  role_in_team VARCHAR(16) DEFAULT 'MEMBER' COMMENT 'LEADER/MEMBER',
+  credit_ratio DECIMAL(5,2) DEFAULT 1.00 COMMENT '学分分配比例(队长可配)',
+  join_time    DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_team_user (team_id, user_id)
+) COMMENT='队伍成员';
+
+-- ------------------------------------------------------------
+-- 6. 作品提交
+-- ------------------------------------------------------------
+CREATE TABLE comp_work (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  team_id         BIGINT NOT NULL,
+  work_title      VARCHAR(128),
+  file_path       VARCHAR(512) COMMENT '作品文件路径',
+  file_name       VARCHAR(255),
+  submit_time     DATETIME,
+  version         INT DEFAULT 1,
+  UNIQUE KEY uk_team (team_id)
+) COMMENT='参赛作品';
+
+-- ------------------------------------------------------------
+-- 7. 评审
+-- ------------------------------------------------------------
+CREATE TABLE comp_review_task (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  edition_id      BIGINT NOT NULL,
+  expert_id       BIGINT NOT NULL COMMENT '评审专家用户ID',
+  team_id         BIGINT NOT NULL,
+  status          VARCHAR(16) DEFAULT 'PENDING' COMMENT 'PENDING/COMPLETED',
+  score           DECIMAL(6,2) COMMENT '总分',
+  comment         TEXT COMMENT '评语',
+  submit_time     DATETIME,
+  UNIQUE KEY uk_expert_team (expert_id, team_id)
+) COMMENT='评审任务';
+
+-- ------------------------------------------------------------
+-- 8. 获奖登记
+-- ------------------------------------------------------------
+CREATE TABLE comp_award (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  edition_id      BIGINT NOT NULL,
+  team_id         BIGINT NOT NULL,
+  award_level     VARCHAR(32) NOT NULL COMMENT '国家级一等奖/省级二等奖/校级三等奖...',
+  award_rank      VARCHAR(16) COMMENT '特等奖/一等奖/二等奖/三等奖',
+  certificate_path VARCHAR(512) COMMENT '证书扫描件',
+  status          VARCHAR(16) DEFAULT 'PENDING_COLLEGE'
+                  COMMENT 'PENDING_COLLEGE院级初核/PENDING_SCHOOL学校复核/APPROVED已认定/REJECTED已驳回',
+  college_audit_by BIGINT,
+  school_audit_by   BIGINT,
+  audit_note      VARCHAR(255),
+  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='获奖记录';
+
+-- ------------------------------------------------------------
+-- 9. 学分认定
+-- ------------------------------------------------------------
+CREATE TABLE comp_credit_rule (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  award_level     VARCHAR(32) NOT NULL COMMENT '对应获奖级别',
+  credit_value    DECIMAL(4,1) NOT NULL COMMENT '学分值',
+  remark          VARCHAR(128)
+) COMMENT='学分认定规则';
+
+CREATE TABLE comp_credit_app (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  award_id        BIGINT ,
+  user_id         BIGINT NOT NULL COMMENT '申请学分的学生',
+  team_id         BIGINT ,
+  credit_apply    DECIMAL(4,1) COMMENT '申请学分',
+  status          VARCHAR(16) DEFAULT 'PENDING_COLLEGE'
+                  COMMENT 'PENDING_COLLEGE/PENDING_SCHOOL/APPROVED/REJECTED',
+  college_audit_by BIGINT,
+  school_audit_by BIGINT,
+  approved_credit DECIMAL(4,1) COMMENT '最终认定学分',
+  audit_note      VARCHAR(255),
+  create_time      DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='学分认定申请';
+
+-- ------------------------------------------------------------
+-- 10. 消息通知 + 操作日志
+-- ------------------------------------------------------------
+CREATE TABLE comp_message (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id     BIGINT NOT NULL COMMENT '接收人',
+  title       VARCHAR(128),
+  content     VARCHAR(512),
+  type        VARCHAR(32) COMMENT 'SYSTEM/REG/AWARD/CREDIT/REVIEW',
+  is_read     TINYINT DEFAULT 0,
+  ref_id      BIGINT COMMENT '关联业务ID',
+  create_time  DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='站内消息';
+
+CREATE TABLE comp_audit_log (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id     BIGINT,
+  action      VARCHAR(64) COMMENT '操作类型',
+  biz_type    VARCHAR(32) COMMENT '业务类型',
+  biz_id      BIGINT,
+  detail      VARCHAR(512),
+  ip          VARCHAR(64),
+  create_time  DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='操作日志';
+
+-- 11.经费报销申请
+-- ------------------------------------------------------------
+-- 11.经费报销申请
+-- ------------------------------------------------------------
+CREATE TABLE comp_fund_app (
+                               id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+                               team_id         BIGINT NOT NULL COMMENT '关联的队伍ID',
+                               team_name       VARCHAR(64) COMMENT '队伍名称',
+                               applicant_id    BIGINT NOT NULL COMMENT '申请人用户ID',
+                               fund_type       VARCHAR(32) NOT NULL COMMENT '类型(报名费/交通费/住宿费/资料费)',
+                               amount          DECIMAL(10,2) NOT NULL COMMENT '申请金额',
+                               description     VARCHAR(255) COMMENT '费用明细说明',
+                               invoice_path    VARCHAR(512) COMMENT '发票/凭证图片路径',
+                               status          VARCHAR(32) DEFAULT 'PENDING_TEACHER' COMMENT 'PENDING_TEACHER/PENDING_COLLEGE/PENDING_SCHOOL/APPROVED/REJECTED',
+                               audit_note      VARCHAR(255) COMMENT '审批意见/驳回原因',
+                               bank_name       VARCHAR(64) COMMENT '开户行',          -- 🔥 新增
+                               bank_account    VARCHAR(64) COMMENT '银行卡号',        -- 🔥 新增
+                               create_time     DATETIME DEFAULT CURRENT_TIMESTAMP
+) COMMENT='经费报销申请表';
+
+
+-- ============================================================
+-- 种子数据
+-- ============================================================
+
+-- 学院
+INSERT INTO comp_college (id, name, short_name) VALUES
+                                                    (1,'软件学院','软院'),
+                                                    (2,'计算机与信息工程学院','计信'),
+                                                    (3,'机电工程学院','机电'),
+                                                    (4,'经济管理学院','经管');
+
+-- 专业
+INSERT INTO comp_major (college_id, name, grade) VALUES
+                                                     (1,'软件工程','2023'),(1,'软件工程','2024'),(1,'数据科学','2023'),
+                                                     (2,'计算机科学与技术','2023'),(2,'网络工程','2024'),
+                                                     (3,'机械设计制造','2023'),(4,'财务管理','2023');
+
+-- 用户
+INSERT INTO comp_user (id, username, password, real_name, college_id, major, class_name, user_type) VALUES
+                                                                                                        (1,'2023001','1234','吴灼斌',1,'软件工程','软工2301','STUDENT'),
+                                                                                                        (2,'2023002','1234','林晓雨',1,'软件工程','软工2301','STUDENT'),
+                                                                                                        (3,'2023003','1234','张子豪',1,'软件工程','软工2302','STUDENT'),
+                                                                                                        (4,'2023004','1234','陈雨欣',2,'计算机科学与技术','计科2301','STUDENT'),
+                                                                                                        (10,'t001','1234','陈建国',1,'软件工程',NULL,'TEACHER'),
+                                                                                                        (11,'t002','1234','李慧敏',1,'软件工程',NULL,'TEACHER'),
+                                                                                                        (20,'c001','1234','王教学',1,NULL,NULL,'COLLEGE_ADMIN'),
+                                                                                                        (30,'s001','1234','赵处长',NULL,NULL,NULL,'SCHOOL_ADMIN'),
+                                                                                                        (40,'e001','1234','周教授',NULL,NULL,NULL,'EXPERT'),
+                                                                                                        (50,'admin','1234','系统管理员',NULL,NULL,NULL,'SYS_ADMIN');
+
+-- 角色关联
+INSERT INTO comp_user_role (user_id, role_code) VALUES
+                                                    (1,'STUDENT'),(2,'STUDENT'),(3,'STUDENT'),(4,'STUDENT'),
+                                                    (10,'TEACHER'),(11,'TEACHER'),
+                                                    (20,'COLLEGE_ADMIN'),(30,'SCHOOL_ADMIN'),(40,'EXPERT'),(50,'SYS_ADMIN');
+
+-- 竞赛档案
+INSERT INTO competition (id, name, category, level, organizer, description, status) VALUES
+                                                                                        (1,'蓝桥杯全国软件和信息技术专业人才大赛','学科','国家级','工业和信息化部人才交流中心','全国普通高校学科竞赛排行榜赛事，分C/C++、Java、Python等组别','PUBLISHED'),
+                                                                                        (2,'中国大学生计算机设计大赛','学科','国家级','教育部高等学校计算机类专业教学指导委员会','考察学生设计与实践能力','PUBLISHED'),
+                                                                                        (3,'校级大学生程序设计竞赛','学科','校级','福州信息工程学院教务处','校内选拔赛，优秀者推荐参加省级比赛','PUBLISHED');
+
+-- 届次（🔥 这里给校赛的预算设成 500 元，方便演示超支拦截）
+INSERT INTO comp_edition (id, competition_id, year, edition_name, register_start, register_end, work_end, max_team_size, is_team, budget, status) VALUES
+                                                                                                                                                      (1,1,'2026','第十八届蓝桥杯','2026-10-20 00:00:00','2026-11-15 23:59:59',NULL,1,0, 10000.00, 'REGISTERING'),
+                                                                                                                                                      (2,2,'2026','2026年中国大学生计算机设计大赛','2026-11-01 00:00:00','2026-12-10 23:59:59','2027-03-01 23:59:59',3,1, 20000.00, 'NOT_STARTED'),
+                                                                                                                                                      (3,3,'2026','2026年校程序设计竞赛','2026-09-01 00:00:00','2026-09-30 23:59:59','2026-10-15 23:59:59',3,1, 500.00, 'ENDED');
+
+-- 通知
+INSERT INTO comp_notice (edition_id, title, content, publisher_id) VALUES
+                                                                       (1,'关于组织参加第十八届蓝桥杯的通知','各学院：今年我校继续组织学生参加蓝桥杯大赛，请有意向的同学在系统内报名登记，学院审核后统一参加国赛官网报名。',30),
+                                                                       (NULL,'系统试运行通知','竞赛管理系统已上线试运行，如有问题请联系教务处赵处长。',30);
+
+-- 学分规则
+INSERT INTO comp_credit_rule (award_level, credit_value, remark) VALUES
+                                                                     ('国家级一等奖',4.0,'第一课堂学分'),
+                                                                     ('国家级二等奖',3.0,''),
+                                                                     ('国家级三等奖',2.0,''),
+                                                                     ('省级一等奖',2.5,''),
+                                                                     ('省级二等奖',2.0,''),
+                                                                     ('省级三等奖',1.5,''),
+                                                                     ('校级一等奖',1.0,''),
+                                                                     ('校级二等奖',0.5,'');
+
+-- ============================================================
+-- 演示数据
+-- ============================================================
+
+-- 1. 代码战神队（用于分配专家和报销）
+INSERT INTO comp_team (id, edition_id, team_name, leader_id, college_id, status, teacher_id, teacher_confirm) VALUES
+    (1, 3, '代码战神队', 1, 1, 'APPROVED', 10, 1);
+INSERT INTO comp_team_member (team_id, user_id, role_in_team, credit_ratio) VALUES
+                                                                                (1, 1, 'LEADER', 1.00), (1, 2, 'MEMBER', 1.00), (1, 3, 'MEMBER', 1.00);
+INSERT INTO comp_work (team_id, work_title, file_name, file_path, submit_time, version) VALUES
+    (1, '校园二手交易平台设计与实现', 'final.zip', 'works/demo.pdf', '2026-10-10 14:30:00', 1);
+
+-- 2. 算法梦之队（用于演示登记获奖）
+INSERT INTO comp_team (id, edition_id, team_name, leader_id, college_id, status, teacher_id, teacher_confirm) VALUES
+    (2, 3, '算法梦之队', 4, 2, 'APPROVED', 11, 1);
+INSERT INTO comp_team_member (team_id, user_id, role_in_team, credit_ratio) VALUES
+    (2, 4, 'LEADER', 1.00);
+INSERT INTO comp_work (team_id, work_title, file_name, file_path, submit_time, version) VALUES
+    (2, '智能推荐算法设计', '论文.pdf', 'works/demo2.pdf', '2026-10-11 10:00:00', 1);
+INSERT INTO comp_review_task (edition_id, expert_id, team_id, status, score, comment, submit_time) VALUES
+    (3, 40, 2, 'COMPLETED', 92.50, '算法创新性强，代码规范，建议推荐至省赛。', '2026-10-20 09:30:00');

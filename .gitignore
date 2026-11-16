@@ -1,0 +1,27 @@
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# Java build output
+backend/target/
+target/
+*.class
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+
+# Runtime logs and debugging artifacts
+*.log
+*.log.*
+screenshots/
+
+# Local environment and secrets
+.env
+.env.*
+application-local.yml
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini

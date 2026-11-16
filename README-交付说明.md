@@ -1,0 +1,86 @@
+# 高校大学生学科竞赛管理系统
+
+## 项目结构
+
+```text
+competition-system/
+├── backend/    Spring Boot 3.2.5 后端
+├── frontend/   Vue3 + Vite 前端
+├── docs/       需求与原型文档
+└── sql/        数据库初始化脚本
+```
+
+## 环境要求
+
+- JDK 17
+- Maven 3.9.x
+- Node.js 18+
+- MySQL 9.x
+
+## 数据库
+
+数据库名称：`competition_system`
+
+首次部署执行：
+
+```sql
+SOURCE sql/init.sql;
+```
+
+注意：`sql/init.sql` 会删除并重建 `competition_system` 数据库。已有数据时不要执行。
+
+## 启动后端
+
+```powershell
+cd backend
+mvn spring-boot:run
+```
+
+默认地址：`http://localhost:8080`
+
+数据库默认连接：
+
+```text
+用户名：root
+密码：1234
+```
+
+生产环境请通过环境变量 `DB_PASSWORD` 修改数据库密码，并更换 `application.yml` 中的 JWT 密钥。
+
+## 启动前端
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+默认地址：`http://localhost:5173`
+
+生产构建：
+
+```powershell
+npm run build
+```
+
+构建结果位于 `frontend/dist`。生产部署时应使用 Nginx 等静态服务器，并将 `/api` 和 `/uploads` 代理到后端 `8080`。
+
+## 测试账号
+
+初始密码均为 `1234`：
+
+| 角色 | 账号 |
+|---|---|
+| 学生 | 2023001 |
+| 教师 | t001 |
+| 学院管理员 | c001 |
+| 学校管理员 | s001 |
+| 评审专家 | e001 |
+| 系统管理员 | admin |
+
+## 安全说明
+
+- 当前密码使用 BCrypt 保存。
+- 登录认证使用 JWT。
+- 对外部署前必须修改默认 JWT 密钥和测试账号密码。
+- 不应将本地日志、上传附件、`.idea`、`node_modules` 或 `target` 放入交付包。

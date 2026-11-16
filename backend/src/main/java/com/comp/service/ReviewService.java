@@ -1,0 +1,163 @@
+package com.comp.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.comp.common.Result;
+import com.comp.common.UserContext;
+import com.comp.entity.*;
+import com.comp.mapper.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class ReviewService {
+
+    private final CompReviewTaskMapper reviewMapper;
+    private final CompTeamMapper teamMapper;
+    private final CompWorkMapper workMapper;
+    private final CompUserMapper userMapper;
+    private final WorkflowService workflowService;
+
+    public Result<List<Map<String, Object>>> myTasks() {
+        if (!UserContext.is("EXPERT")) return Result.fail("仅评审专家可以查看评审任务");
+        List<CompReviewTask> tasks = reviewMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
+                .eq(CompReviewTask::getExpertId, UserContext.userId())
+                .orderByDesc(CompReviewTask::getId));
+        return Result.ok(tasks.stream().map(this::taskMap).collect(Collectors.toList()));
+    }
+
+    public Result<List<CompUser>> experts() {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以分配评审任务");
+        return Result.ok(userMapper.selectList(new LambdaQueryWrapper<CompUser>()
+                .eq(CompUser::getUserType, "EXPERT")
+                .eq(CompUser::getStatus, 1)
+                .orderByAsc(CompUser::getId)));
+    }
+
+    public Result<List<Map<String, Object>>> unassigned() {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以分配评审任务");
+        List<CompWork> works = workMapper.selectList(new LambdaQueryWrapper<CompWork>()
+                .isNotNull(CompWork::getFilePath)
+                .orderByDesc(CompWork::getSubmitTime));
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (CompWork work : works) {
+            long taskCount = reviewMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
+                    .eq(CompReviewTask::getTeamId, work.getTeamId()));
+            if (taskCount > 0) continue;
+            CompTeam team = teamMapper.selectById(work.getTeamId());
+            if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("teamId", team.getId());
+            row.put("teamName", team.getTeamName());
+            row.put("editionId", team.getEditionId());
+            row.put("workTitle", work.getWorkTitle());
+            row.put("fileName", work.getFileName());
+            row.put("version", work.getVersion());
+            row.put("submitTime", work.getSubmitTime());
+            result.add(row);
+        }
+        return Result.ok(result);
+    }
+
+    public Result<?> assign(Map<String, Object> body) {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以分配评审任务");
+        Long teamId = longValue(body.get("teamId"));
+        Long expertId = longValue(body.get("expertId"));
+        if (teamId == null || expertId == null) return Result.fail("请选择作品和评审专家");
+        CompTeam team = teamMapper.selectById(teamId);
+        CompUser expert = userMapper.selectById(expertId);
+        CompWork work = workMapper.selectOne(
+                new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId));
+        if (team == null || work == null) return Result.fail("作品不存在");
+        if (!Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) return Result.fail("该队伍当前不能进入评审");
+        if (expert == null || !Objects.equals(expert.getUserType(), "EXPERT")
+                || Objects.equals(expert.getStatus(), 0)) {
+            return Result.fail("评审专家不存在或已停用");
+        }
+        long exists = reviewMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
+                .eq(CompReviewTask::getTeamId, teamId)
+                .eq(CompReviewTask::getExpertId, expertId));
+        if (exists > 0) return Result.fail("该作品已经分配给此专家");
+        CompReviewTask task = new CompReviewTask();
+        task.setEditionId(team.getEditionId());
+        task.setExpertId(expertId);
+        task.setTeamId(teamId);
+        task.setStatus("PENDING");
+        reviewMapper.insert(task);
+        workflowService.notify(expertId, "新的评审任务",
+                "作品“" + work.getWorkTitle() + "”等待评审", "REVIEW", task.getId());
+        workflowService.record("分配评审任务", "REVIEW", task.getId(),
+                "为队伍“" + team.getTeamName() + "”分配评审专家");
+        return Result.ok(task);
+    }
+
+    public Result<?> submit(Long taskId, Map<String, Object> body) {
+        if (!UserContext.is("EXPERT")) return Result.fail("仅评审专家可以提交评分");
+        CompReviewTask task = reviewMapper.selectById(taskId);
+        if (task == null) return Result.fail("评审任务不存在");
+        if (!Objects.equals(task.getExpertId(), UserContext.userId())) return Result.fail("无权处理该评审任务");
+        if (!"PENDING".equals(task.getStatus())) return Result.fail("评分已提交，不能重复修改");
+        BigDecimal score;
+        try {
+            score = new BigDecimal(body.get("score").toString());
+        } catch (Exception e) {
+            return Result.fail("请填写有效评分");
+        }
+        if (score.compareTo(BigDecimal.ZERO) < 0 || score.compareTo(new BigDecimal("100")) > 0) {
+            return Result.fail("评分必须在 0 至 100 之间");
+        }
+        String comment = body.get("comment") == null ? "" : body.get("comment").toString().trim();
+        if (comment.isBlank()) return Result.fail("请填写评审意见");
+        task.setScore(score);
+        task.setComment(comment);
+        task.setStatus("COMPLETED");
+        task.setSubmitTime(LocalDateTime.now());
+        reviewMapper.updateById(task);
+        CompTeam team = teamMapper.selectById(task.getTeamId());
+        if (team != null) {
+            workflowService.notify(team.getLeaderId(), "专家评审已完成",
+                    "队伍“" + team.getTeamName() + "”的评审已完成", "REVIEW", task.getId());
+            if (team.getTeacherId() != null) {
+                workflowService.notify(team.getTeacherId(), "指导队伍评审已完成",
+                        "队伍“" + team.getTeamName() + "”的评审已完成", "REVIEW", task.getId());
+            }
+        }
+        workflowService.record("提交评分", "REVIEW", task.getId(), "专家完成评分：" + score);
+        return Result.ok();
+    }
+
+    private Map<String, Object> taskMap(CompReviewTask task) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", task.getId());
+        row.put("editionId", task.getEditionId());
+        row.put("teamId", task.getTeamId());
+        row.put("status", task.getStatus());
+        row.put("score", task.getScore());
+        row.put("comment", task.getComment());
+        row.put("submitTime", task.getSubmitTime());
+        CompTeam team = teamMapper.selectById(task.getTeamId());
+        row.put("teamName", team == null ? "参赛队伍" : team.getTeamName());
+        CompWork work = workMapper.selectOne(
+                new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, task.getTeamId()));
+        row.put("workTitle", work == null ? "未提交作品" : work.getWorkTitle());
+        row.put("fileName", work == null ? null : work.getFileName());
+        row.put("workVersion", work == null ? null : work.getVersion());
+        row.put("hasFile", work != null && work.getFilePath() != null);
+        return row;
+    }
+
+    private Long longValue(Object value) {
+        if (value == null) return null;
+        if (value instanceof Number number) return number.longValue();
+        try {
+            return Long.valueOf(value.toString());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+}
