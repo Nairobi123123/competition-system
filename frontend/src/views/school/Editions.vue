@@ -14,6 +14,7 @@
             <td>
               {{ e.year }} 届
               <div style="font-size:12px;color:var(--ink-3)">{{ e.isTeam === 0 ? '个人赛' : `团队赛 · ${e.minTeamSize || 1} 至 ${e.maxTeamSize || 3} 人` }}</div>
+              <div style="font-size:12px;color:var(--ink-3)">每份作品分配 {{ e.reviewExpertCount || 1 }} 名评审专家</div>
             </td>
             <td>{{ fmtTime(e.registerStart) }} ~ {{ fmtTime(e.registerEnd) }}</td>
             <td><span class="badge" :class="edCls(e.status).cls">{{ edCls(e.status).text }}</span></td>
@@ -54,6 +55,10 @@
             <el-option label="团队赛" :value="1" />
             <el-option label="个人赛" :value="0" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="评审专家数">
+          <el-input-number v-model="edForm.reviewExpertCount" :min="1" :max="9" />
+          <div style="font-size:12px;color:var(--ink-3);margin-top:4px">同一作品需由配置数量的专家完成评分后才能登记获奖。</div>
         </el-form-item>
         <el-form-item label="人数范围">
           <div style="display:flex;align-items:center;gap:8px;">
@@ -134,13 +139,14 @@ function openEdition() {
     editionName: '',
     status: 'REGISTERING',
     isTeam: 1,
+    reviewExpertCount: 1,
     minTeamSize: 1,
     maxTeamSize: 3,
     budget: 10000
   };
   edDialog.value = true
 }
-function editEdition(e) { edForm.value = { ...e }; edDialog.value = true }
+function editEdition(e) { edForm.value = { ...e, reviewExpertCount: e.reviewExpertCount || 1 }; edDialog.value = true }
 async function submitEdition() {
   await api.post('/competition/edition', edForm.value)
   ElMessage.success(edForm.value.status === 'REGISTERING' ? '届次已开放报名，所属竞赛已发布' : '届次已保存')

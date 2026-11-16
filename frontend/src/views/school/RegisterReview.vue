@@ -20,6 +20,7 @@
           <th>参赛队伍</th>
           <th>文件</th>
           <th>版本</th>
+          <th>评审进度</th>
           <th>提交时间</th>
           <th>操作</th>
         </tr>
@@ -30,6 +31,13 @@
           <td>{{ work.teamName }}</td>
           <td>{{ work.fileName }}</td>
           <td>第 {{ work.version }} 版</td>
+          <td>
+            <div>{{ work.assignedCount || 0 }} / {{ work.requiredCount || 1 }} 人已分配</div>
+            <div style="font-size:12px;color:var(--ink-3)">
+              已提交 {{ work.completedCount || 0 }} 人
+              <span v-if="(work.assignedExpertNames || []).length">· {{ work.assignedExpertNames.join('、') }}</span>
+            </div>
+          </td>
           <td>{{ fmtTime(work.submitTime) }}</td>
           <td class="row-act">
             <!--  每一行直接选专家 -->
@@ -40,7 +48,7 @@
                 style="width: 150px; margin-right: 8px;"
             >
               <el-option
-                  v-for="expert in experts"
+                  v-for="expert in availableExperts(work)"
                   :key="expert.id"
                   :label="expert.realName"
                   :value="expert.id"
@@ -104,17 +112,19 @@
               </div>
             </div>
             <table class="tbl">
-              <thead><tr><th>参赛队伍</th><th>专家评分</th><th>评审意见</th><th>获奖状态</th><th>操作</th></tr></thead>
+              <thead><tr><th>参赛队伍</th><th>平均分</th><th>评审进度</th><th>评分范围</th><th>获奖状态</th><th>操作</th></tr></thead>
               <tbody>
               <tr v-for="item in group.rows" :key="item.teamId">
                 <td><b>{{ item.teamName }}</b></td>
-                <td><strong style="color:var(--accent);font-size:16px">{{ item.score }}</strong></td>
-                <td style="max-width:300px">{{ item.comment || '暂无评审意见' }}</td>
+                <td><strong style="color:var(--accent);font-size:16px">{{ item.score ?? '—' }}</strong></td>
+                <td>{{ item.completedCount || 0 }} / {{ item.requiredCount || 1 }} 人已提交</td>
+                <td>{{ item.minScore ?? '—' }} ~ {{ item.maxScore ?? '—' }}</td>
                 <td><span class="badge" :class="awardStatusInfo(item.awardStatus).cls">{{ awardStatusInfo(item.awardStatus).text }}</span></td>
                 <td class="row-act">
-                  <button v-if="!item.awardStatus || item.awardStatus === 'REJECTED'" class="btn btn-sm btn-teal" @click="openAwardDialog(item)">
+                  <button v-if="(!item.awardStatus || item.awardStatus === 'REJECTED') && item.reviewCompleted" class="btn btn-sm btn-teal" @click="openAwardDialog(item)">
                     {{ item.awardStatus === 'REJECTED' ? '重新登记' : '登记获奖' }}
                   </button>
+                  <span v-else-if="!item.reviewCompleted" style="font-size:12px;color:var(--ink-3)">等待全部专家完成</span>
                   <span v-else-if="item.awardLevel" style="font-size:12px;color:var(--ink-3)">{{ item.awardLevel }}</span>
                 </td>
               </tr>
@@ -129,7 +139,9 @@
           <div class="row"><span class="k">竞赛</span><b>{{ selectedScore.competitionName }}</b></div>
           <div class="row"><span class="k">届次</span><b>{{ selectedScore.editionName }}</b></div>
           <div class="row"><span class="k">参赛队伍</span><b>{{ selectedScore.teamName }}</b></div>
-          <div class="row"><span class="k">专家评分</span><b style="color:var(--accent)">{{ selectedScore.score }} 分</b></div>
+          <div class="row"><span class="k">专家人数</span><b>{{ selectedScore.completedCount }} / {{ selectedScore.requiredCount }}</b></div>
+          <div class="row"><span class="k">平均评分</span><b style="color:var(--accent)">{{ selectedScore.score }} 分</b></div>
+          <div class="row"><span class="k">分数范围</span><b>{{ selectedScore.minScore }} ~ {{ selectedScore.maxScore }}</b></div>
         </div>
         <el-form label-width="90px">
           <el-form-item label="获奖级别" required>
@@ -260,14 +272,19 @@ async function loadAll() {
   experts.value = expertResult.data
   unassignedWorks.value = workResult.data
 
-  // 🔥 为每一个待分配作品默认选中第一个专家，省去老师重复点击
-  if (experts.value.length > 0) {
-    unassignedWorks.value.forEach(w => {
-      if (!w.selectedExpertId) w.selectedExpertId = experts.value[0].id
-    })
-  }
+  unassignedWorks.value.forEach(w => {
+    const available = availableExperts(w)
+    if (!w.selectedExpertId || (w.assignedExpertIds || []).includes(w.selectedExpertId)) {
+      w.selectedExpertId = available[0]?.id || null
+    }
+  })
 
   scoreboard.value = scoreResult.data
+}
+
+function availableExperts(work) {
+  const assigned = new Set(work.assignedExpertIds || [])
+  return experts.value.filter(expert => !assigned.has(expert.id))
 }
 
 async function assignReview(work) {
