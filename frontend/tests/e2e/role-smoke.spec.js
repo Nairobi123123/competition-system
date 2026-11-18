@@ -65,6 +65,11 @@ for (const account of roles) {
       await expect(page.locator('.content')).not.toContainText('无法连接后端服务')
     }
 
+    await page.goto('/profile')
+    await expect(page).toHaveURL(/\/profile$/)
+    await expect(page.locator('.content')).toContainText('账号资料')
+    await expect(page.locator('.content')).toContainText('联系方式')
+
     if (account.username === 's001') {
       await page.goto('/school/dashboard')
       await expect(page.getByText('截止与待办提醒')).toBeVisible()

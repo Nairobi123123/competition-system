@@ -51,6 +51,7 @@ const routes = [
       { path: 'sys/dict', meta: { title: '数据字典说明' }, component: () => import('../views/sys/Dict.vue') },
       { path: 'sys/flow', meta: { title: '工作流说明' }, component: () => import('../views/sys/Flow.vue') },
       { path: 'sys/logs', meta: { title: '操作日志' }, component: () => import('../views/sys/Logs.vue') },
+      { path: 'profile', meta: { title: '个人中心' }, component: () => import('../views/Profile.vue') },
     ]
   },
   { path: '/:pathMatch(.*)*', redirect: '/' }
@@ -87,6 +88,7 @@ router.beforeEach((to, from, next) => {
     return to.path === '/change-password' ? next() : next('/change-password')
   }
   if (to.path === '/change-password') return next(home)
+  if (to.path === '/profile') return next()
   if (to.path === '/') return next(home)
   const rolePrefix = home.substring(0, home.indexOf('/', 1))
   if (!to.path.startsWith(rolePrefix)) return next(home)

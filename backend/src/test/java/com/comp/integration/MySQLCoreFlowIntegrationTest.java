@@ -119,6 +119,21 @@ class MySQLCoreFlowIntegrationTest {
         assertFalse(studentSearch.path("data").get(0).has("phone"));
         assertFalse(studentSearch.path("data").get(0).has("email"));
 
+        JsonNode profile = getJson("/api/profile", student1);
+        assertSuccess(profile);
+        assertEquals("2023001", profile.path("data").path("username").asText());
+        assertSuccess(putJson("/api/profile", student1, Map.of(
+                "phone", "13800000000",
+                "email", "student@example.com"
+        )));
+        JsonNode updatedProfile = getJson("/api/profile", student1);
+        assertEquals("13800000000", updatedProfile.path("data").path("phone").asText());
+        JsonNode invalidProfile = putJson("/api/profile", student1, Map.of(
+                "phone", "123",
+                "email", "invalid"
+        ));
+        assertEquals(400, invalidProfile.path("code").asInt());
+
         JsonNode created = postJson("/api/team", student1, Map.of(
                 "editionId", 2,
                 "teamName", "端到端集成测试队",

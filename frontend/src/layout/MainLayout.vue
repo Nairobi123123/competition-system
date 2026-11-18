@@ -151,7 +151,8 @@ const menus = computed(() => {
   if (!r) return []
   return [
     { sec: r.sec },
-    ...r.menus.map(m => ({ ...m, badge: m.path === '/student/messages' && unread.value > 0 ? unread.value : m.badge }))
+    ...r.menus.map(m => ({ ...m, badge: m.path === '/student/messages' && unread.value > 0 ? unread.value : m.badge })),
+    { path: '/profile', label: '个人中心', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>' }
   ]
 })
 const pageTitle = computed(() => route.meta.title || '工作台')
