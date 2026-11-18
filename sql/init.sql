@@ -106,6 +106,18 @@ CREATE TABLE comp_edition_quota (
   UNIQUE KEY uk_edition_college_quota (edition_id, college_id)
 ) COMMENT='竞赛届次学院名额';
 
+CREATE TABLE comp_edition_rule_version (
+  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+  edition_id      BIGINT NOT NULL,
+  version_no      INT NOT NULL,
+  active          TINYINT NOT NULL DEFAULT 1,
+  rule_json       TEXT NOT NULL,
+  created_by      BIGINT,
+  create_time     DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_edition_rule_version (edition_id, version_no),
+  KEY idx_edition_rule_active (edition_id, active)
+) COMMENT='竞赛届次资格规则版本';
+
 -- ------------------------------------------------------------
 -- 4. 通知公告
 -- ------------------------------------------------------------
@@ -134,6 +146,7 @@ CREATE TABLE comp_notice_target (
 CREATE TABLE comp_team (
   id              BIGINT PRIMARY KEY AUTO_INCREMENT,
   edition_id      BIGINT NOT NULL,
+  rule_version_id BIGINT COMMENT '报名使用的资格规则版本',
   team_name       VARCHAR(64) NOT NULL,
   leader_id       BIGINT NOT NULL COMMENT '队长用户ID',
   college_id      BIGINT NOT NULL COMMENT '所属学院(队长所在学院)',
