@@ -1,5 +1,11 @@
 <template>
   <div>
+    <div class="panel">
+      <h3>本院报表导出</h3>
+      <p class="panel-tip">仅导出本学院授权范围内的数据。</p>
+      <ExportButtons />
+    </div>
+
     <div class="stats">
       <div class="stat"><div class="ic ic-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2"/></svg></div><div><div class="num">{{ stats.total }}</div><div class="lbl">累计报名</div></div></div>
       <div class="stat"><div class="ic ic-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/></svg></div><div><div class="num">{{ stats.awards }}</div><div class="lbl">已核获奖</div></div></div>
@@ -22,6 +28,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import api from '../../api'
+import ExportButtons from '../../components/ExportButtons.vue'
 
 const stats = ref({ total: 0, pendingCollege: 0, awards: 0, distribution: {} })
 onMounted(async () => {
