@@ -195,8 +195,12 @@ public class RuleVersionService {
         if (value == null || value.isNull()) {
             return edition == null ? null : edition.getWorkEnd();
         }
+        String text = value.asText();
+        if (text == null || text.isBlank() || "null".equalsIgnoreCase(text.trim())) {
+            return null;
+        }
         try {
-            return LocalDateTime.parse(value.asText());
+            return LocalDateTime.parse(text.trim());
         } catch (Exception exception) {
             throw new IllegalStateException("规则版本中的作品截止时间格式损坏", exception);
         }

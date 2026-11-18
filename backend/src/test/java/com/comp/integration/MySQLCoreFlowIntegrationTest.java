@@ -108,6 +108,7 @@ class MySQLCoreFlowIntegrationTest {
         String expert = login("e001");
         String expert2 = login("e002");
         String sysAdmin = login("admin");
+        assertSuccess(getJson("/api/team/college-quota", college));
 
         JsonNode forbiddenDelete = exchangeJson(
                 HttpMethod.DELETE, "/api/competition/99999", student1, null);
