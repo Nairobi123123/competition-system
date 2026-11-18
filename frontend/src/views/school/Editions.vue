@@ -100,6 +100,21 @@
             <el-option v-for="e in editions" :key="e.id" :label="e.editionName" :value="e.id" />
           </el-select>
         </el-form-item>
+        <el-form-item label="学院范围">
+          <el-select v-model="noticeForm.targetCollegeIds" multiple clearable filterable style="width:100%" placeholder="不选择表示全体学院">
+            <el-option v-for="college in noticeOptions.colleges || []" :key="college.id" :label="college.name" :value="college.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="专业范围">
+          <el-select v-model="noticeForm.targetMajors" multiple clearable filterable allow-create style="width:100%" placeholder="不选择表示全部专业">
+            <el-option v-for="major in noticeOptions.majors || []" :key="major" :label="major" :value="major" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="年级范围">
+          <el-select v-model="noticeForm.targetGrades" multiple clearable filterable allow-create style="width:100%" placeholder="不选择表示全部年级">
+            <el-option v-for="grade in noticeOptions.grades || []" :key="grade" :label="grade" :value="grade" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="noticeDialog=false">取消</el-button>
@@ -167,7 +182,8 @@ const notices = ref([])
 const edDialog = ref(false)
 const edForm = ref({})
 const noticeDialog = ref(false)
-const noticeForm = ref({ title: '', content: '', editionId: null })
+const noticeForm = ref({ title: '', content: '', editionId: null, targetCollegeIds: [], targetMajors: [], targetGrades: [] })
+const noticeOptions = ref({ colleges: [], majors: [], grades: [] })
 const ruleDialog = ref(false)
 const ruleEdition = ref(null)
 const ruleOptions = ref({ colleges: [], majors: [], grades: [] })
@@ -181,10 +197,16 @@ const ruleForm = ref({
 })
 
 onMounted(async () => {
-  const [c, e, n] = await Promise.all([api.get('/competition/all'), api.get('/competition/editions-all'), api.get('/notice/all')])
+  const [c, e, n, o] = await Promise.all([
+    api.get('/competition/all'),
+    api.get('/competition/editions-all'),
+    api.get('/notice/all'),
+    api.get('/competition/eligibility-options')
+  ])
   comps.value = c.data
   editions.value = e.data || []
   notices.value = n.data || []
+  noticeOptions.value = o.data || { colleges: [], majors: [], grades: [] }
 })
 function compName(id) { return comps.value.find(c => c.id === id)?.name || '竞赛信息待补全' }
 function edCls(s) {
@@ -216,8 +238,8 @@ async function submitEdition() {
   editions.value = editionResult.data
   comps.value = competitionResult.data
 }
-function publishNotice(e) { noticeForm.value = { title: e.editionName + ' 报名通知', content: '', editionId: e.id }; noticeDialog.value = true }
-function openNotice() { noticeForm.value = { title: '', content: '', editionId: null }; noticeDialog.value = true }
+function publishNotice(e) { noticeForm.value = { title: e.editionName + ' 报名通知', content: '', editionId: e.id, targetCollegeIds: [], targetMajors: [], targetGrades: [] }; noticeDialog.value = true }
+function openNotice() { noticeForm.value = { title: '', content: '', editionId: null, targetCollegeIds: [], targetMajors: [], targetGrades: [] }; noticeDialog.value = true }
 async function submitNotice() {
   await api.post('/notice', noticeForm.value)
   ElMessage.success('通知已发布')

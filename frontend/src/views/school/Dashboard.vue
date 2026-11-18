@@ -24,16 +24,47 @@
         <button class="btn btn-ghost" @click="$router.push('/school/config')">规则配置</button>
       </div>
     </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <div>
+          <h3 style="margin:0">截止与待办提醒</h3>
+          <p class="panel-tip" style="margin:4px 0 0;">系统每天自动执行；也可手动触发一次。同一业务同一天不会重复发送。</p>
+        </div>
+        <button class="btn btn-teal" @click="runReminders">立即执行提醒</button>
+      </div>
+      <el-empty v-if="reminderLogs.length === 0" description="暂无提醒记录" />
+      <div v-for="log in reminderLogs.slice(0, 6)" :key="log.id" class="member-row">
+        <div class="av" style="background:var(--primary)">提</div>
+        <div class="info"><b>{{ log.reminderType }}</b><small>{{ log.message }}</small></div>
+        <span style="color:var(--ink-3);font-size:12px">{{ fmtTime(log.createTime) }}</span>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import api from '../../api'
+import { ElMessage } from 'element-plus'
+import { fmtTime } from '../../utils/ui'
 
 const stats = ref({ totalTeams: 0, approvedTeams: 0, awards: 0, approvedCredits: 0 })
+const reminderLogs = ref([])
 onMounted(async () => {
-  const { data } = await api.get('/stats/school')
-  stats.value = data
+  const [statsResult, reminderResult] = await Promise.all([
+    api.get('/stats/school'),
+    api.get('/reminder/logs')
+  ])
+  stats.value = statsResult.data
+  reminderLogs.value = reminderResult.data || []
 })
+
+async function runReminders() {
+  const { data } = await api.post('/reminder/run')
+  const total = Object.values(data || {}).reduce((sum, value) => sum + Number(value || 0), 0)
+  ElMessage.success(`提醒执行完成，本次发送 ${total} 条`)
+  const result = await api.get('/reminder/logs')
+  reminderLogs.value = result.data || []
+}
 </script>
