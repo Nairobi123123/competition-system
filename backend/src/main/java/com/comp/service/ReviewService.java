@@ -27,6 +27,7 @@ public class ReviewService {
     private final CompUserMapper userMapper;
     private final CompEditionMapper editionMapper;
     private final WorkflowService workflowService;
+    private final RuleVersionService ruleVersionService;
 
     public Result<List<Map<String, Object>>> myTasks() {
         if (!UserContext.is("EXPERT")) return Result.fail("仅评审专家可以查看评审任务");
@@ -65,8 +66,7 @@ public class ReviewService {
         for (CompWork work : works) {
             CompTeam team = teamMapper.selectById(work.getTeamId());
             if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
-            CompEdition edition = editionMapper.selectById(team.getEditionId());
-            int requiredCount = requiredExpertCount(edition);
+            int requiredCount = requiredExpertCount(team);
             List<CompReviewTask> tasks = activeTasks(work.getTeamId());
             if (tasks.size() >= requiredCount) continue;
             List<UserView> assignedExperts = tasks.stream()
@@ -112,8 +112,7 @@ public class ReviewService {
         if (Objects.equals(team.getTeacherId(), expertId)) {
             return Result.fail("指导教师不能评审自己指导的队伍");
         }
-        CompEdition edition = editionMapper.selectById(team.getEditionId());
-        int requiredCount = requiredExpertCount(edition);
+        int requiredCount = requiredExpertCount(team);
         List<CompReviewTask> activeTasks = activeTasks(teamId);
         if (activeTasks.size() >= requiredCount) {
             return Result.fail("该作品已达到配置的评审专家人数");
@@ -205,9 +204,10 @@ public class ReviewService {
                 .orderByAsc(CompReviewTask::getId));
     }
 
-    private int requiredExpertCount(CompEdition edition) {
-        return edition == null || edition.getReviewExpertCount() == null
-                ? 1 : Math.max(1, edition.getReviewExpertCount());
+    private int requiredExpertCount(CompTeam team) {
+        RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
+                team.getEditionId(), team.getRuleVersionId());
+        return Math.max(1, rule.reviewExpertCount());
     }
 
     private Long longValue(Object value) {

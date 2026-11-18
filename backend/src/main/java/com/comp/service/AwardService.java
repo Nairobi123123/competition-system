@@ -39,6 +39,7 @@ public class AwardService {
     private final WorkflowService workflowService;
     private final CompTeamMemberMapper memberMapper;
     private final CompCreditAppMapper creditAppMapper;
+    private final RuleVersionService ruleVersionService;
 
 
     @Value("${upload.dir}")
@@ -52,7 +53,7 @@ public class AwardService {
             CompTeam team = teamMapper.selectById(entry.getKey());
             if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
             CompEdition edition = editionMapper.selectById(team.getEditionId());
-            ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(edition));
+            ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(team));
             if (!aggregate.complete()) continue;
             CompAward existingAward = awardMapper.selectOne(new LambdaQueryWrapper<CompAward>()
                     .eq(CompAward::getTeamId, team.getId())
@@ -83,7 +84,7 @@ public class AwardService {
             CompTeam team = teamMapper.selectById(entry.getKey());
             if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
             CompEdition edition = editionMapper.selectById(team.getEditionId());
-            ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(edition));
+            ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(team));
             Competition competition = edition == null ? null : competitionMapper.selectById(edition.getCompetitionId());
             CompAward award = awardMapper.selectList(new LambdaQueryWrapper<CompAward>()
                             .eq(CompAward::getTeamId, team.getId())
@@ -146,8 +147,7 @@ public class AwardService {
         if (!Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) {
             return Result.fail("该队伍当前不能登记获奖");
         }
-        CompEdition edition = editionMapper.selectById(team.getEditionId());
-        int requiredReviewCount = requiredReviewCount(edition);
+        int requiredReviewCount = requiredReviewCount(team);
         List<CompReviewTask> tasks = activeReviewTasks(team.getId());
         long completed = tasks.stream()
                 .filter(task -> "COMPLETED".equals(task.getStatus())).count();
@@ -338,9 +338,10 @@ public class AwardService {
                 .orderByAsc(CompReviewTask::getId));
     }
 
-    private int requiredReviewCount(CompEdition edition) {
-        return edition == null || edition.getReviewExpertCount() == null
-                ? 1 : Math.max(1, edition.getReviewExpertCount());
+    private int requiredReviewCount(CompTeam team) {
+        RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
+                team.getEditionId(), team.getRuleVersionId());
+        return Math.max(1, rule.reviewExpertCount());
     }
 
     private ReviewAggregate aggregate(List<CompReviewTask> tasks, int requiredCount) {

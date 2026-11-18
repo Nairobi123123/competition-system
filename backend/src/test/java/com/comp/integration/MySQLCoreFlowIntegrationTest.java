@@ -30,6 +30,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -155,6 +156,19 @@ class MySQLCoreFlowIntegrationTest {
         assertSuccess(postJson("/api/team/" + teamId + "/recommend", school,
                 Map.of("ok", "true")));
 
+        Map<String, Object> editionUpdate = new HashMap<>();
+        editionUpdate.put("id", 2);
+        editionUpdate.put("competitionId", 2);
+        editionUpdate.put("year", "2026");
+        editionUpdate.put("editionName", "2026年中国大学生计算机设计大赛");
+        editionUpdate.put("status", "REGISTERING");
+        editionUpdate.put("isTeam", 1);
+        editionUpdate.put("minTeamSize", 2);
+        editionUpdate.put("maxTeamSize", 3);
+        editionUpdate.put("reviewExpertCount", 1);
+        editionUpdate.put("workEnd", "2020-01-01 00:00:00");
+        assertSuccess(postJson("/api/competition/edition", school, editionUpdate));
+
         JsonNode duplicateRegistration = postJson("/api/team", student2, Map.of(
                 "editionId", 2,
                 "teamName", "重复报名",
@@ -181,6 +195,9 @@ class MySQLCoreFlowIntegrationTest {
 
         assertSuccess(postJson("/api/review/assign", school,
                 Map.of("teamId", teamId, "expertId", 40)));
+        JsonNode unassignedAfterRuleChange = getJson("/api/review/unassigned", school);
+        JsonNode assignedTeam = findTeam(unassignedAfterRuleChange.path("data"), teamId);
+        assertEquals(2, assignedTeam.path("requiredCount").asInt());
         assertSuccess(postJson("/api/review/assign", school,
                 Map.of("teamId", teamId, "expertId", 41)));
         assertEquals(400, postJson("/api/review/assign", school,

@@ -3,7 +3,6 @@ package com.comp.service;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
 import com.comp.entity.CompAward;
-import com.comp.entity.CompEdition;
 import com.comp.entity.CompReviewTask;
 import com.comp.entity.CompTeam;
 import com.comp.mapper.CompAwardMapper;
@@ -56,6 +55,8 @@ class AwardServiceTest {
     private CompTeamMemberMapper memberMapper;
     @Mock
     private CompCreditAppMapper creditAppMapper;
+    @Mock
+    private RuleVersionService ruleVersionService;
     @InjectMocks
     private AwardService service;
 
@@ -74,10 +75,7 @@ class AwardServiceTest {
 
         when(creditRuleMapper.selectCount(any())).thenReturn(1L);
         when(teamMapper.selectById(9L)).thenReturn(approvedTeam());
-        CompEdition edition = new CompEdition();
-        edition.setId(3L);
-        edition.setReviewExpertCount(1);
-        when(editionMapper.selectById(3L)).thenReturn(edition);
+        when(ruleVersionService.teamRule(3L, null)).thenReturn(rule(1));
         CompReviewTask completed = new CompReviewTask();
         completed.setStatus("COMPLETED");
         completed.setScore(new BigDecimal("90"));
@@ -119,6 +117,13 @@ class AwardServiceTest {
         team.setEditionId(3L);
         team.setStatus("APPROVED");
         return team;
+    }
+
+    private RuleVersionService.RuleSnapshot rule(int reviewExpertCount) {
+        return new RuleVersionService.RuleSnapshot(
+                1L, 1, false, 0, 1, 1, 3, reviewExpertCount, null,
+                java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), java.util.Map.of()
+        );
     }
 
     private void loginSchoolAdmin() {

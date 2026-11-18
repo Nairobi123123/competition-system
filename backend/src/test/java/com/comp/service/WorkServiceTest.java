@@ -23,6 +23,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,6 +48,8 @@ class WorkServiceTest {
     private WorkflowService workflowService;
     @Mock
     private TeamAccessService teamAccessService;
+    @Mock
+    private RuleVersionService ruleVersionService;
     @InjectMocks
     private WorkService service;
 
@@ -91,7 +94,7 @@ class WorkServiceTest {
         edition.setId(2L);
         when(teamMapper.selectByIdForUpdate(9L)).thenReturn(team);
         when(reviewTaskMapper.selectCount(any())).thenReturn(0L);
-        when(editionMapper.selectById(2L)).thenReturn(edition);
+        when(ruleVersionService.teamRule(2L, null)).thenReturn(rule());
         when(workMapper.selectOne(any())).thenReturn(null);
         when(workVersionMapper.selectList(any())).thenReturn(List.of());
 
@@ -132,7 +135,7 @@ class WorkServiceTest {
         current.setStatus("CURRENT");
         when(teamMapper.selectByIdForUpdate(9L)).thenReturn(team);
         when(reviewTaskMapper.selectCount(any())).thenReturn(0L);
-        when(editionMapper.selectById(2L)).thenReturn(edition);
+        when(ruleVersionService.teamRule(2L, null)).thenReturn(rule());
         when(workMapper.selectOne(any())).thenReturn(work);
         when(workVersionMapper.selectList(any())).thenReturn(List.of(current));
 
@@ -150,5 +153,12 @@ class WorkServiceTest {
         assertEquals(2, captor.getValue().getVersionNo());
         assertEquals("CURRENT", captor.getValue().getStatus());
         verify(workMapper).updateById(work);
+    }
+
+    private RuleVersionService.RuleSnapshot rule() {
+        return new RuleVersionService.RuleSnapshot(
+                1L, 1, false, 0, 1, 1, 3, 1, LocalDateTime.now().plusDays(1),
+                java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), java.util.Map.of()
+        );
     }
 }

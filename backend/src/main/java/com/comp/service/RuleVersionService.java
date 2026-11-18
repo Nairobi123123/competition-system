@@ -58,6 +58,11 @@ public class RuleVersionService {
     @Transactional
     public RuleSnapshot createSnapshot(Long editionId, boolean crossCollegeAllowed,
                                        int maxCompetitionsPerStudent,
+                                       int isTeam,
+                                       int minTeamSize,
+                                       int maxTeamSize,
+                                       int reviewExpertCount,
+                                       LocalDateTime workEnd,
                                        List<Long> collegeIds,
                                        List<String> majors,
                                        List<String> grades,
@@ -77,6 +82,15 @@ public class RuleVersionService {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("crossCollegeAllowed", crossCollegeAllowed);
         json.put("maxCompetitionsPerStudent", maxCompetitionsPerStudent);
+        json.put("isTeam", isTeam);
+        json.put("minTeamSize", minTeamSize);
+        json.put("maxTeamSize", maxTeamSize);
+        json.put("reviewExpertCount", reviewExpertCount);
+        if (workEnd == null) {
+            json.putNull("workEnd");
+        } else {
+            json.put("workEnd", workEnd.toString());
+        }
         json.set("eligibleCollegeIds", objectMapper.valueToTree(collegeIds));
         json.set("eligibleMajors", objectMapper.valueToTree(majors));
         json.set("eligibleGrades", objectMapper.valueToTree(grades));
@@ -94,7 +108,8 @@ public class RuleVersionService {
         return parse(version);
     }
 
-    private RuleSnapshot snapshotFromCurrentEdition(Long editionId) {
+    @Transactional
+    public RuleSnapshot createSnapshotFromCurrentEdition(Long editionId) {
         CompEdition edition = editionMapper.selectById(editionId);
         if (edition == null) throw new IllegalArgumentException("竞赛届次不存在");
         List<CompEditionScope> scopes = scopeMapper.selectList(
@@ -110,6 +125,11 @@ public class RuleVersionService {
                 edition.getCrossCollegeAllowed() != null && edition.getCrossCollegeAllowed() == 1,
                 edition.getMaxCompetitionsPerStudent() == null
                         ? 0 : edition.getMaxCompetitionsPerStudent(),
+                edition.getIsTeam() == null ? 1 : edition.getIsTeam(),
+                edition.getMinTeamSize() == null ? 1 : edition.getMinTeamSize(),
+                edition.getMaxTeamSize() == null ? 3 : edition.getMaxTeamSize(),
+                edition.getReviewExpertCount() == null ? 1 : edition.getReviewExpertCount(),
+                edition.getWorkEnd(),
                 scopes.stream().filter(scope -> "COLLEGE".equals(scope.getScopeType()))
                         .map(scope -> Long.valueOf(scope.getScopeValue())).toList(),
                 scopes.stream().filter(scope -> "MAJOR".equals(scope.getScopeType()))
@@ -120,9 +140,14 @@ public class RuleVersionService {
         );
     }
 
+    private RuleSnapshot snapshotFromCurrentEdition(Long editionId) {
+        return createSnapshotFromCurrentEdition(editionId);
+    }
+
     private RuleSnapshot parse(CompEditionRuleVersion version) {
         try {
             JsonNode json = objectMapper.readTree(version.getRuleJson());
+            CompEdition edition = editionMapper.selectById(version.getEditionId());
             Set<Long> colleges = new LinkedHashSet<>();
             for (JsonNode value : json.path("eligibleCollegeIds")) colleges.add(value.asLong());
             Set<String> majors = new LinkedHashSet<>();
@@ -137,6 +162,19 @@ public class RuleVersionService {
                     version.getVersionNo(),
                     json.path("crossCollegeAllowed").asBoolean(),
                     json.path("maxCompetitionsPerStudent").asInt(),
+                    snapshotInt(json, "isTeam",
+                            edition == null || edition.getIsTeam() == null
+                                    ? 1 : edition.getIsTeam()) == 0 ? 0 : 1,
+                    Math.max(1, snapshotInt(json, "minTeamSize",
+                            edition == null || edition.getMinTeamSize() == null
+                                    ? 1 : edition.getMinTeamSize())),
+                    Math.max(1, snapshotInt(json, "maxTeamSize",
+                            edition == null || edition.getMaxTeamSize() == null
+                                    ? 3 : edition.getMaxTeamSize())),
+                    Math.max(1, snapshotInt(json, "reviewExpertCount",
+                            edition == null || edition.getReviewExpertCount() == null
+                                    ? 1 : edition.getReviewExpertCount())),
+                    snapshotWorkEnd(json, edition),
                     colleges,
                     majors,
                     grades,
@@ -147,11 +185,33 @@ public class RuleVersionService {
         }
     }
 
+    private int snapshotInt(JsonNode json, String field, int fallback) {
+        return json.has(field) && !json.get(field).isNull()
+                ? json.get(field).asInt() : fallback;
+    }
+
+    private LocalDateTime snapshotWorkEnd(JsonNode json, CompEdition edition) {
+        JsonNode value = json.get("workEnd");
+        if (value == null || value.isNull()) {
+            return edition == null ? null : edition.getWorkEnd();
+        }
+        try {
+            return LocalDateTime.parse(value.asText());
+        } catch (Exception exception) {
+            throw new IllegalStateException("规则版本中的作品截止时间格式损坏", exception);
+        }
+    }
+
     public record RuleSnapshot(
             Long id,
             int versionNo,
             boolean crossCollegeAllowed,
             int maxCompetitionsPerStudent,
+            int isTeam,
+            int minTeamSize,
+            int maxTeamSize,
+            int reviewExpertCount,
+            LocalDateTime workEnd,
             Set<Long> eligibleCollegeIds,
             Set<String> eligibleMajors,
             Set<String> eligibleGrades,

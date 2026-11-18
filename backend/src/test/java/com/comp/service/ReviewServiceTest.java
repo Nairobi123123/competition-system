@@ -42,6 +42,8 @@ class ReviewServiceTest {
     private CompEditionMapper editionMapper;
     @Mock
     private WorkflowService workflowService;
+    @Mock
+    private RuleVersionService ruleVersionService;
     @InjectMocks
     private ReviewService service;
 
@@ -55,7 +57,7 @@ class ReviewServiceTest {
         loginSchoolAdmin();
         stubTeamAndWork(9L, 10L);
         when(userMapper.selectById(40L)).thenReturn(expert(40L));
-        when(editionMapper.selectById(2L)).thenReturn(edition(2));
+        when(ruleVersionService.teamRule(2L, null)).thenReturn(rule(2));
         when(reviewMapper.selectList(any())).thenReturn(List.of());
         when(reviewMapper.selectOne(any())).thenReturn(null);
 
@@ -70,7 +72,7 @@ class ReviewServiceTest {
         loginSchoolAdmin();
         stubTeamAndWork(9L, 10L);
         when(userMapper.selectById(40L)).thenReturn(expert(40L));
-        when(editionMapper.selectById(2L)).thenReturn(edition(2));
+        when(ruleVersionService.teamRule(2L, null)).thenReturn(rule(2));
         when(reviewMapper.selectList(any())).thenReturn(List.of(
                 task(40L, "PENDING"),
                 task(41L, "COMPLETED")
@@ -121,6 +123,13 @@ class ReviewServiceTest {
         edition.setId(2L);
         edition.setReviewExpertCount(reviewExpertCount);
         return edition;
+    }
+
+    private RuleVersionService.RuleSnapshot rule(int reviewExpertCount) {
+        return new RuleVersionService.RuleSnapshot(
+                1L, 1, false, 0, 1, 1, 3, reviewExpertCount, null,
+                java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), java.util.Map.of()
+        );
     }
 
     private CompReviewTask task(Long expertId, String status) {

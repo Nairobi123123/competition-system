@@ -63,8 +63,8 @@ public class TeamService {
 
         LinkedHashSet<Long> memberIds = numberList(body.get("memberIds"));
         memberIds.remove(userId);
-        int maxTeamSize = normalizedMaxSize(edition);
-        if (Objects.equals(edition.getIsTeam(), 0)) {
+        int maxTeamSize = normalizedMaxSize(edition, rule);
+        if (rule.isTeam() == 0) {
             if (!memberIds.isEmpty()) return Result.fail("个人赛不能添加队友");
             maxTeamSize = 1;
         }
@@ -258,13 +258,13 @@ public class TeamService {
         if (!editableTeamStatus(team.getStatus())) return Result.fail("当前审核阶段不能修改队员");
         if (userId == null) return Result.fail("请选择队员");
         CompEdition edition = editionMapper.selectById(team.getEditionId());
-        if (Objects.equals(edition.getIsTeam(), 0)) return Result.fail("个人赛不能添加队友");
-        int maxTeamSize = normalizedMaxSize(edition);
+        RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
+                team.getEditionId(), team.getRuleVersionId());
+        if (rule.isTeam() == 0) return Result.fail("个人赛不能添加队友");
+        int maxTeamSize = normalizedMaxSize(edition, rule);
         if (activeMemberCount(teamId) + 1 > maxTeamSize) {
             return Result.fail("队伍人数不能超过 " + maxTeamSize + " 人");
         }
-        RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
-                team.getEditionId(), team.getRuleVersionId());
         String error = validateAvailableStudent(
                 userId, team.getCollegeId(), team.getEditionId(), rule, teamId);
         if (error != null) return Result.fail(error);
@@ -336,8 +336,8 @@ public class TeamService {
 
         LinkedHashSet<Long> desiredIds = numberList(body.get("memberIds"));
         desiredIds.remove(team.getLeaderId());
-        int maxSize = normalizedMaxSize(edition);
-        if (Objects.equals(edition.getIsTeam(), 0)) {
+        int maxSize = normalizedMaxSize(edition, currentRule);
+        if (currentRule.isTeam() == 0) {
             if (!desiredIds.isEmpty()) return Result.fail("个人赛不能添加队友");
             maxSize = 1;
         }
@@ -482,7 +482,9 @@ public class TeamService {
         long accepted = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
                 .eq(CompTeamMember::getStatus, "ACCEPTED"));
-        int minSize = normalizedMinSize(edition);
+        RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
+                team.getEditionId(), team.getRuleVersionId());
+        int minSize = normalizedMinSize(edition, rule);
         if (pending > 0) return Result.fail("仍有成员未接受邀请");
         if (accepted < minSize) return Result.fail("队伍人数不足，至少需要 " + minSize + " 人");
         boolean agree = "true".equals(body.get("agree"));
@@ -830,8 +832,10 @@ public class TeamService {
         long accepted = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, team.getId())
                 .eq(CompTeamMember::getStatus, "ACCEPTED"));
-        int minSize = normalizedMinSize(edition);
-        int maxSize = normalizedMaxSize(edition);
+        RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
+                team.getEditionId(), team.getRuleVersionId());
+        int minSize = normalizedMinSize(edition, rule);
+        int maxSize = normalizedMaxSize(edition, rule);
         boolean ready = pending == 0 && accepted >= minSize && accepted <= maxSize;
         team.setTeacherConfirm(0);
         team.setStatus(ready ? "PENDING_TEACHER" : "PENDING_MEMBER");
@@ -882,15 +886,17 @@ public class TeamService {
         }
     }
 
-    private int normalizedMinSize(CompEdition edition) {
-        if (Objects.equals(edition.getIsTeam(), 0)) return 1;
+    private int normalizedMinSize(CompEdition edition, RuleVersionService.RuleSnapshot rule) {
+        if (rule != null && rule.isTeam() == 0) return 1;
+        if (rule != null) return Math.max(1, rule.minTeamSize());
         return edition.getMinTeamSize() == null ? 1 : Math.max(1, edition.getMinTeamSize());
     }
 
-    private int normalizedMaxSize(CompEdition edition) {
-        if (Objects.equals(edition.getIsTeam(), 0)) return 1;
-        int min = normalizedMinSize(edition);
-        int max = edition.getMaxTeamSize() == null ? Math.max(3, min) : edition.getMaxTeamSize();
+    private int normalizedMaxSize(CompEdition edition, RuleVersionService.RuleSnapshot rule) {
+        if (rule != null && rule.isTeam() == 0) return 1;
+        int min = normalizedMinSize(edition, rule);
+        int max = rule != null ? rule.maxTeamSize()
+                : edition.getMaxTeamSize() == null ? Math.max(3, min) : edition.getMaxTeamSize();
         return Math.max(min, max);
     }
 

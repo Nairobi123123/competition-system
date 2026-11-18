@@ -39,6 +39,7 @@ public class WorkService {
     private final CompReviewTaskMapper reviewTaskMapper;
     private final WorkflowService workflowService;
     private final TeamAccessService teamAccessService;
+    private final RuleVersionService ruleVersionService;
 
     @Value("${upload.dir}")
     private String uploadDir;
@@ -61,8 +62,9 @@ public class WorkService {
             return Result.fail("作品已进入评审，不能继续修改");
         }
 
-        CompEdition edition = editionMapper.selectById(team.getEditionId());
-        if (edition != null && edition.getWorkEnd() != null && LocalDateTime.now().isAfter(edition.getWorkEnd())) {
+        RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
+                team.getEditionId(), team.getRuleVersionId());
+        if (rule.workEnd() != null && LocalDateTime.now().isAfter(rule.workEnd())) {
             return Result.fail("作品提交已截止");
         }
         if (file.isEmpty()) return Result.fail("请选择作品文件");

@@ -130,7 +130,8 @@ class TeamServiceTest {
 
     private RuleVersionService.RuleSnapshot defaultRule() {
         return new RuleVersionService.RuleSnapshot(
-                1L, 1, false, 0, Set.of(), Set.of(), Set.of(), Map.of()
+                1L, 1, false, 0, 1, 2, 3, 2, null,
+                Set.of(), Set.of(), Set.of(), Map.of()
         );
     }
 

@@ -153,6 +153,7 @@ public class CompetitionService {
                 new LambdaQueryWrapper<CompEdition>().orderByDesc(CompEdition::getId)));
     }
 
+    @Transactional
     public Result<CompEdition> saveEdition(CompEdition edition) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以维护届次");
         Competition competition = competitionMapper.selectById(edition.getCompetitionId());
@@ -177,6 +178,7 @@ public class CompetitionService {
             competition.setStatus("PUBLISHED");
             competitionMapper.updateById(competition);
         }
+        ruleVersionService.createSnapshotFromCurrentEdition(edition.getId());
         return Result.ok(edition);
     }
 
@@ -284,6 +286,11 @@ public class CompetitionService {
         ruleVersionService.createSnapshot(editionId,
                 edition.getCrossCollegeAllowed() == 1,
                 maxCompetitions,
+                edition.getIsTeam() == null ? 1 : edition.getIsTeam(),
+                edition.getMinTeamSize() == null ? 1 : edition.getMinTeamSize(),
+                edition.getMaxTeamSize() == null ? 3 : edition.getMaxTeamSize(),
+                edition.getReviewExpertCount() == null ? 1 : edition.getReviewExpertCount(),
+                edition.getWorkEnd(),
                 collegeIds, majors, grades, quotaValues);
         workflowService.record("更新参赛资格与名额", "EDITION", editionId,
                 "更新学院范围、专业、年级、跨学院、参赛上限和学院名额");
