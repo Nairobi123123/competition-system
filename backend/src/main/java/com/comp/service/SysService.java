@@ -83,6 +83,16 @@ public class SysService {
                 && (user.getGrade() == null || user.getGrade().isBlank())) {
             return Result.fail("学生账号必须填写年级");
         }
+        if ("STUDENT".equals(user.getUserType()) && user.getMajor() != null
+                && !user.getMajor().isBlank()) {
+            CompMajor major = majorMapper.selectOne(new LambdaQueryWrapper<CompMajor>()
+                    .eq(CompMajor::getCollegeId, user.getCollegeId())
+                    .eq(CompMajor::getName, user.getMajor().trim())
+                    .eq(CompMajor::getEnabled, 1)
+                    .orderByAsc(CompMajor::getId)
+                    .last("limit 1"));
+            user.setMajorId(major == null ? null : major.getId());
+        }
         boolean generatedPassword = user.getPassword() == null || user.getPassword().isBlank();
         String initialPassword = generatedPassword
                 ? passwordService.temporaryPassword() : user.getPassword();

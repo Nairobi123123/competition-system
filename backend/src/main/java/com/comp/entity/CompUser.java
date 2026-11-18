@@ -17,6 +17,7 @@ public class CompUser {
     private String password;
     private String realName;
     private Long collegeId;
+    private Long majorId;
     private String major;
     private String grade;
     private String className;
@@ -25,5 +26,6 @@ public class CompUser {
     private String userType;
     private Integer status;
     private Integer tokenVersion;
+    private Integer mustChangePassword;
     private LocalDateTime createTime;
 }

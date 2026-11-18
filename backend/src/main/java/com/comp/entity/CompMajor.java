@@ -13,5 +13,6 @@ public class CompMajor {
     private Long id;
     private Long collegeId;
     private String name;
+    private Integer enabled;
     private LocalDateTime createTime;
 }

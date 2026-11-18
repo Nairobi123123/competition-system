@@ -16,6 +16,7 @@ CREATE TABLE comp_college (
   name        VARCHAR(64) NOT NULL COMMENT '学院名称',
   short_name  VARCHAR(32) COMMENT '简称',
   dean        VARCHAR(32) COMMENT '院长/负责人',
+  enabled     TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
   create_time  DATETIME DEFAULT CURRENT_TIMESTAMP,
   update_time  DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) COMMENT='学院表';
@@ -25,8 +26,15 @@ CREATE TABLE comp_major (
   college_id  BIGINT NOT NULL,
   name        VARCHAR(64) NOT NULL COMMENT '专业名称',
   grade       VARCHAR(8) COMMENT '年级',
+  enabled     TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
   create_time  DATETIME DEFAULT CURRENT_TIMESTAMP
 ) COMMENT='专业表';
+
+CREATE TABLE comp_system_config (
+  config_key   VARCHAR(64) PRIMARY KEY,
+  config_value VARCHAR(512) NOT NULL,
+  update_time  DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) COMMENT='系统配置';
 
 -- ------------------------------------------------------------
 -- 2. 用户与角色
@@ -37,6 +45,7 @@ CREATE TABLE comp_user (
   password    VARCHAR(128) NOT NULL DEFAULT '123456' COMMENT '密码(BCrypt)',
   real_name   VARCHAR(32) NOT NULL COMMENT '真实姓名',
   college_id  BIGINT COMMENT '所属学院(教师/学生)',
+  major_id    BIGINT COMMENT '所属专业ID(学生)',
   major       VARCHAR(64) COMMENT '专业(学生)',
   grade       VARCHAR(8) COMMENT '年级(学生)，如2023',
   class_name  VARCHAR(64) COMMENT '班级',
@@ -45,6 +54,7 @@ CREATE TABLE comp_user (
   user_type   VARCHAR(16) NOT NULL COMMENT 'STUDENT/TEACHER/COLLEGE_ADMIN/SCHOOL_ADMIN/EXPERT/SYS_ADMIN',
   status      TINYINT DEFAULT 1 COMMENT '1启用 0禁用',
   token_version INT NOT NULL DEFAULT 0 COMMENT 'JWT版本，改密或重置后递增',
+  must_change_password TINYINT NOT NULL DEFAULT 0 COMMENT '1首次登录必须改密',
   create_time  DATETIME DEFAULT CURRENT_TIMESTAMP
 ) COMMENT='用户表';
 
@@ -369,6 +379,9 @@ INSERT INTO comp_major (college_id, name, grade) VALUES
                                                      (2,'计算机科学与技术','2023'),(2,'网络工程','2024'),
                                                      (3,'机械设计制造','2023'),(4,'财务管理','2023');
 
+INSERT INTO comp_system_config (config_key, config_value) VALUES
+    ('school_name', '泉州信息工程学院');
+
 -- 用户
 INSERT INTO comp_user (id, username, password, real_name, college_id, major, grade, class_name, user_type) VALUES
                                                                                                         (1,'2023001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','吴灼斌',1,'软件工程','2023','软工2301','STUDENT'),
@@ -444,12 +457,34 @@ INSERT INTO comp_work_version (team_id, version_no, work_title, file_name, file_
 INSERT INTO comp_review_task (edition_id, expert_id, team_id, status, score, comment, submit_time) VALUES
     (3, 40, 2, 'COMPLETED', 92.50, '算法创新性强，代码规范，建议推荐至省赛。', '2026-10-20 09:30:00');
 
+UPDATE comp_user u
+JOIN (
+    SELECT college_id, name, MIN(id) AS major_id
+    FROM comp_major
+    GROUP BY college_id, name
+) m ON m.college_id = u.college_id AND m.name = u.major
+SET u.major_id = m.major_id
+WHERE u.user_type = 'STUDENT';
+
+UPDATE comp_major m
+JOIN (
+    SELECT college_id, name, MIN(id) AS major_id
+    FROM comp_major
+    GROUP BY college_id, name
+) canonical ON canonical.college_id = m.college_id AND canonical.name = m.name
+SET m.enabled = IF(m.id = canonical.major_id, 1, 0);
+
 -- 核心引用完整性和业务值约束
 ALTER TABLE comp_major
-    ADD CONSTRAINT fk_major_college FOREIGN KEY (college_id) REFERENCES comp_college(id);
+    ADD CONSTRAINT fk_major_college FOREIGN KEY (college_id) REFERENCES comp_college(id),
+    ADD CONSTRAINT chk_major_enabled CHECK (enabled IN (0, 1));
+ALTER TABLE comp_college
+    ADD CONSTRAINT chk_college_enabled CHECK (enabled IN (0, 1));
 ALTER TABLE comp_user
     ADD CONSTRAINT fk_user_college FOREIGN KEY (college_id) REFERENCES comp_college(id),
-    ADD CONSTRAINT chk_user_status CHECK (status IN (0, 1));
+    ADD CONSTRAINT fk_user_major FOREIGN KEY (major_id) REFERENCES comp_major(id),
+    ADD CONSTRAINT chk_user_status CHECK (status IN (0, 1)),
+    ADD CONSTRAINT chk_user_must_change CHECK (must_change_password IN (0, 1));
 ALTER TABLE comp_user_role
     ADD CONSTRAINT fk_user_role_user FOREIGN KEY (user_id) REFERENCES comp_user(id);
 ALTER TABLE comp_edition

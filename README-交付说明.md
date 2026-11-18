@@ -63,6 +63,7 @@ mysql -u root -p < sql/migrations/2026-11-18_status_timestamps.sql
 mysql -u root -p < sql/migrations/2026-11-18_auth_hardening.sql
 mysql -u root -p < sql/migrations/2026-11-18_credit_external_fields.sql
 mysql -u root -p < sql/migrations/2026-11-18_integrity_constraints.sql
+mysql -u root -p < sql/migrations/2026-11-18_org_student_import.sql
 ```
 
 ## 启动前端
@@ -108,6 +109,8 @@ npm run build
 - 作品、证书和发票必须通过鉴权文件接口访问，不再公开映射 `/uploads/**`。
 - 测试账号快捷填充只在开发服务器显示，生产构建不包含种子账号；自动登录调试页已删除。
 - 经费支付当前为模拟支付：财务人员人工标记 `PAID`，不调用银行接口。
+- 学校名称、学院和专业可由系统管理员在线维护，不需要修改 SQL。
+- 学生账号支持 XLSX/CSV 批量导入，导入时设置本批次统一初始密码，学生首次登录必须改密。
 - 不应将本地日志、上传附件、`.idea`、`node_modules` 或 `target` 放入交付包。
 
 完整修复记录见 `docs/安全与一致性修复说明-2026-11-18.md`。

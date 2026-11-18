@@ -14,5 +14,6 @@ public class CompCollege {
     private String name;
     private String shortName;
     private String dean;
+    private Integer enabled;
     private LocalDateTime createTime;
 }

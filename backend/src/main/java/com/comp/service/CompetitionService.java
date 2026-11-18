@@ -3,11 +3,13 @@ package com.comp.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
+import com.comp.entity.CompCollege;
 import com.comp.entity.CompEdition;
 import com.comp.entity.CompEditionQuota;
 import com.comp.entity.CompEditionScope;
 import com.comp.entity.CompTeam;
 import com.comp.entity.CompTeamMember;
+import com.comp.entity.CompMajor;
 import com.comp.entity.CompUser;
 import com.comp.entity.Competition;
 import com.comp.mapper.CompCollegeMapper;
@@ -193,8 +195,14 @@ public class CompetitionService {
     public Result<Map<String, Object>> eligibilityOptions() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看资格选项");
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("colleges", collegeMapper.selectList(null));
-        result.put("majors", majorMapper.selectList(null).stream()
+        List<CompCollege> colleges = collegeMapper.selectList(
+                new LambdaQueryWrapper<CompCollege>().eq(CompCollege::getEnabled, 1));
+        Set<Long> enabledCollegeIds = colleges.stream().map(CompCollege::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        result.put("colleges", colleges);
+        result.put("majors", majorMapper.selectList(
+                        new LambdaQueryWrapper<CompMajor>().eq(CompMajor::getEnabled, 1))
+                .stream().filter(item -> enabledCollegeIds.contains(item.getCollegeId()))
                 .map(item -> item.getName()).filter(Objects::nonNull).distinct().sorted().toList());
         result.put("grades", userMapper.selectList(new LambdaQueryWrapper<CompUser>()
                         .eq(CompUser::getUserType, "STUDENT")
@@ -249,7 +257,10 @@ public class CompetitionService {
         List<String> majors = stringList(body.get("eligibleMajors"));
         List<String> grades = stringList(body.get("eligibleGrades"));
         for (Long collegeId : collegeIds) {
-            if (collegeMapper.selectById(collegeId) == null) return Result.fail("资格范围中的学院不存在");
+            CompCollege college = collegeMapper.selectById(collegeId);
+            if (college == null || !Objects.equals(college.getEnabled(), 1)) {
+                return Result.fail("资格范围中的学院不存在或已停用");
+            }
         }
         scopeMapper.delete(new LambdaQueryWrapper<CompEditionScope>()
                 .eq(CompEditionScope::getEditionId, editionId));
@@ -271,7 +282,10 @@ public class CompetitionService {
                 }
                 Integer quota = intValue(entry.getValue(), -1);
                 if (quota < 0) return Result.fail("学院名额不能小于 0");
-                if (collegeMapper.selectById(collegeId) == null) return Result.fail("配置名额的学院不存在");
+                CompCollege college = collegeMapper.selectById(collegeId);
+                if (college == null || !Objects.equals(college.getEnabled(), 1)) {
+                    return Result.fail("配置名额的学院不存在或已停用");
+                }
                 long used = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
                         .eq(CompTeam::getEditionId, editionId)
                         .eq(CompTeam::getCollegeId, collegeId)

@@ -21,6 +21,10 @@ upload:
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
+  bootstrap:
+    admin-username: ${BOOTSTRAP_ADMIN_USERNAME:}
+    admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    school-name: ${SCHOOL_NAME:}
 
 logging:
   file:

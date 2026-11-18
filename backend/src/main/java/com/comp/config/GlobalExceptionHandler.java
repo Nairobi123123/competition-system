@@ -15,6 +15,16 @@ public class GlobalExceptionHandler {
         return Result.fail(409, "数据已存在或存在重复操作，请刷新后重试");
     }
 
+    @ExceptionHandler(SecurityException.class)
+    public Result<?> handleSecurity(SecurityException exception) {
+        return Result.fail(403, exception.getMessage());
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public Result<?> handleBadRequest(IllegalArgumentException exception) {
+        return Result.fail(400, exception.getMessage());
+    }
+
     @ExceptionHandler(Exception.class)
     public Result<?> handleUnexpected(Exception exception) {
         log.error("未处理的服务器异常", exception);
