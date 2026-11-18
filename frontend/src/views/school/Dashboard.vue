@@ -7,6 +7,27 @@
       </div>
     </div>
 
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <div>
+          <h3 style="margin:0">我的待办</h3>
+          <p class="panel-tip" style="margin:4px 0 0">按当前业务状态实时计算，处理完成后自动减少。</p>
+        </div>
+        <button class="btn btn-sm btn-ghost" @click="loadDashboard">刷新待办</button>
+      </div>
+      <el-empty v-if="todoItems.every(item => item.count === 0)" description="当前没有需要学校管理员处理的事项" />
+      <div v-else class="todo-list">
+        <div v-for="item in todoItems" :key="item.label" class="todo-row">
+          <div>
+            <b>{{ item.label }}</b>
+            <small>{{ item.count }} 项待处理</small>
+          </div>
+          <button class="btn btn-sm btn-teal" :disabled="item.count === 0"
+                  @click="$router.push(item.path)">去处理</button>
+        </div>
+      </div>
+    </div>
+
     <div class="stats">
       <div class="stat"><div class="ic ic-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/></svg></div><div><div class="num">{{ stats.totalTeams }}</div><div class="lbl">累计报名</div></div></div>
       <div class="stat"><div class="ic ic-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="9" r="6"/><path d="M9 14.5L8 21l4-2.2L16 21l1-6.5"/></svg></div><div><div class="num">{{ stats.awards }}</div><div class="lbl">已核获奖</div></div></div>
@@ -46,24 +67,37 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import api from '../../api'
 import { ElMessage } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 
 const stats = ref({
-  totalTeams: 0, approvedTeams: 0, pendingSchool: 0, inReviewTeams: 0,
-  awards: 0, approvedCredits: 0
+  totalTeams: 0, approvedTeams: 0, pendingSchool: 0,
+  pendingReviewAssignment: 0, inReviewTeams: 0, waitingWorkTeams: 0,
+  awards: 0, approvedCredits: 0, pendingAwardSchool: 0,
+  pendingCreditSchool: 0, pendingFundSchool: 0, pendingFundPayment: 0
 })
 const reminderLogs = ref([])
-onMounted(async () => {
+const todoItems = computed(() => [
+  { label: '作品待分配评审', count: Number(stats.value.pendingReviewAssignment || 0), path: '/school/register?tab=assign' },
+  { label: '评审完成待校级推荐', count: Number(stats.value.pendingSchool || 0), path: '/school/register?tab=recommend' },
+  { label: '获奖信息待校级复核', count: Number(stats.value.pendingAwardSchool || 0), path: '/school/award' },
+  { label: '学分申请待学校终审', count: Number(stats.value.pendingCreditSchool || 0), path: '/school/credit' },
+  { label: '经费申请待学校终审', count: Number(stats.value.pendingFundSchool || 0), path: '/school/fund' },
+  { label: '已审批经费待打款', count: Number(stats.value.pendingFundPayment || 0), path: '/school/fund-pay' }
+])
+
+onMounted(loadDashboard)
+
+async function loadDashboard() {
   const [statsResult, reminderResult] = await Promise.all([
     api.get('/stats/school'),
     api.get('/reminder/logs')
   ])
   stats.value = statsResult.data
   reminderLogs.value = reminderResult.data || []
-})
+}
 
 async function runReminders() {
   const { data } = await api.post('/reminder/run')
@@ -75,3 +109,10 @@ async function runReminders() {
   reminderLogs.value = result.data || []
 }
 </script>
+
+<style scoped>
+.todo-list { display:grid; gap:10px; margin-top:12px; }
+.todo-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 13px; border:1px solid var(--line); border-radius:8px; background:#fbfcfe; }
+.todo-row small { display:block; margin-top:3px; color:var(--ink-3); }
+.todo-row .btn:disabled { opacity:.45; cursor:not-allowed; }
+</style>

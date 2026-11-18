@@ -40,6 +40,11 @@ public class ReviewController {
         return reviewService.unassigned();
     }
 
+    @GetMapping("/assignments")
+    public Result<List<Map<String, Object>>> assignments() {
+        return reviewService.assignments();
+    }
+
     @PostMapping("/assign")
     public Result<?> assign(@RequestBody Map<String, Object> body) {
         return reviewService.assign(body);

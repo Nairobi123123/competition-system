@@ -26,6 +26,8 @@ public class ReviewService {
     private final CompWorkMapper workMapper;
     private final CompUserMapper userMapper;
     private final CompEditionMapper editionMapper;
+    private final CompetitionMapper competitionMapper;
+    private final CompAuditLogMapper auditLogMapper;
     private final WorkflowService workflowService;
     private final RuleVersionService ruleVersionService;
 
@@ -93,6 +95,76 @@ public class ReviewService {
         return Result.ok(result);
     }
 
+    public Result<List<Map<String, Object>>> assignments() {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看评审分配记录");
+        List<CompReviewTask> tasks = reviewMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
+                .orderByDesc(CompReviewTask::getCreateTime)
+                .orderByDesc(CompReviewTask::getId));
+        if (tasks.isEmpty()) return Result.ok(List.of());
+
+        Set<Long> taskIds = tasks.stream().map(CompReviewTask::getId).collect(Collectors.toSet());
+        List<CompAuditLog> logs = auditLogMapper.selectList(new LambdaQueryWrapper<CompAuditLog>()
+                .eq(CompAuditLog::getBizType, "REVIEW")
+                .eq(CompAuditLog::getAction, "分配评审任务")
+                .in(CompAuditLog::getBizId, taskIds)
+                .orderByDesc(CompAuditLog::getId));
+        Map<Long, CompAuditLog> latestAssignmentLogs = new LinkedHashMap<>();
+        for (CompAuditLog log : logs) {
+            latestAssignmentLogs.putIfAbsent(log.getBizId(), log);
+        }
+
+        Set<Long> userIds = tasks.stream().map(CompReviewTask::getExpertId).collect(Collectors.toSet());
+        userIds.addAll(latestAssignmentLogs.values().stream().map(CompAuditLog::getUserId)
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
+        Map<Long, CompUser> users = userIds.isEmpty() ? Map.of()
+                : userMapper.selectBatchIds(userIds).stream()
+                .collect(Collectors.toMap(CompUser::getId, item -> item));
+
+        Set<Long> teamIds = tasks.stream().map(CompReviewTask::getTeamId).collect(Collectors.toSet());
+        Map<Long, CompTeam> teams = teamMapper.selectBatchIds(teamIds).stream()
+                .collect(Collectors.toMap(CompTeam::getId, item -> item));
+        Set<Long> editionIds = teams.values().stream().map(CompTeam::getEditionId)
+                .collect(Collectors.toSet());
+        Map<Long, CompEdition> editions = editionMapper.selectBatchIds(editionIds).stream()
+                .collect(Collectors.toMap(CompEdition::getId, item -> item));
+        Set<Long> competitionIds = editions.values().stream().map(CompEdition::getCompetitionId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Competition> competitions = competitionIds.isEmpty() ? Map.of()
+                : competitionMapper.selectBatchIds(competitionIds).stream()
+                .collect(Collectors.toMap(Competition::getId, item -> item));
+        Map<Long, CompWork> works = workMapper.selectList(new LambdaQueryWrapper<CompWork>()
+                        .in(CompWork::getTeamId, teamIds)).stream()
+                .collect(Collectors.toMap(CompWork::getTeamId, item -> item));
+
+        return Result.ok(tasks.stream().map(task -> {
+            CompAuditLog assignmentLog = latestAssignmentLogs.get(task.getId());
+            CompUser expert = users.get(task.getExpertId());
+            CompUser assigner = assignmentLog == null ? null : users.get(assignmentLog.getUserId());
+            CompTeam team = teams.get(task.getTeamId());
+            CompEdition edition = team == null ? null : editions.get(team.getEditionId());
+            Competition competition = edition == null ? null
+                    : competitions.get(edition.getCompetitionId());
+            CompWork work = works.get(task.getTeamId());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("taskId", task.getId());
+            row.put("teamId", task.getTeamId());
+            row.put("teamName", team == null ? "参赛队伍" : team.getTeamName());
+            row.put("editionId", task.getEditionId());
+            row.put("editionName", edition == null ? "届次信息待补全" : edition.getEditionName());
+            row.put("competitionName", competition == null ? "竞赛信息待补全" : competition.getName());
+            row.put("workTitle", work == null ? "作品信息待补全" : work.getWorkTitle());
+            row.put("expertId", task.getExpertId());
+            row.put("expertName", expert == null ? "评审专家" : expert.getRealName());
+            row.put("assignedBy", assignmentLog == null ? null : assignmentLog.getUserId());
+            row.put("assignedByName", assigner == null ? "系统/历史数据" : assigner.getRealName());
+            row.put("assignedAt", assignmentLog == null ? task.getCreateTime() : assignmentLog.getCreateTime());
+            row.put("status", task.getStatus());
+            row.put("score", task.getScore());
+            row.put("submitTime", task.getSubmitTime());
+            return row;
+        }).toList());
+    }
+
     @Transactional
     public Result<?> assign(Map<String, Object> body) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以分配评审任务");
@@ -143,7 +215,7 @@ public class ReviewService {
         workflowService.notify(expertId, "新的评审任务",
                 "作品“" + work.getWorkTitle() + "”等待评审", "REVIEW", task.getId());
         workflowService.record("分配评审任务", "REVIEW", task.getId(),
-                "为队伍“" + team.getTeamName() + "”分配评审专家");
+                "为队伍“" + team.getTeamName() + "”分配评审专家：" + expert.getRealName());
         return Result.ok(task);
     }
 
@@ -188,6 +260,9 @@ public class ReviewService {
                         "队伍“" + team.getTeamName() + "”的全部专家评审已完成，等待学校推荐",
                         "REVIEW", task.getId());
             }
+            workflowService.notifyRole("SCHOOL_ADMIN", null, "评审完成待校级推荐",
+                    "队伍“" + team.getTeamName() + "”的全部专家评审已完成，请进行校级推荐",
+                    "REVIEW", task.getId());
         }
         workflowService.record("提交评分", "REVIEW", task.getId(),
                 "专家完成评分：" + score + "（" + completedCount + "/" + requiredCount + "）");

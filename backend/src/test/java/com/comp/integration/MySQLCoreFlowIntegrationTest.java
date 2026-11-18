@@ -199,6 +199,11 @@ class MySQLCoreFlowIntegrationTest {
                 student1, "work-v1.pdf", new byte[]{1, 2, 3}));
         assertSuccess(uploadWork("/api/work/upload?teamId=" + teamId + "&workTitle=v2",
                 student1, "work-v2.pdf", new byte[]{4, 5, 6}));
+        JsonNode statsAfterWork = getJson("/api/stats/school", school);
+        assertTrue(statsAfterWork.path("data").path("pendingReviewAssignment").asInt() >= 1);
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", school).path("data").path("records"),
+                "作品待分配评审"));
 
         JsonNode versions = getJson("/api/work/" + teamId + "/versions", student1);
         assertEquals(2, versions.path("data").size());
@@ -218,6 +223,12 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals(2, assignedTeam.path("requiredCount").asInt());
         assertSuccess(postJson("/api/review/assign", school,
                 Map.of("teamId", teamId, "expertId", 41)));
+        JsonNode assignmentHistory = getJson("/api/review/assignments", school);
+        List<JsonNode> teamAssignments = findAssignments(assignmentHistory.path("data"), teamId);
+        assertEquals(2, teamAssignments.size());
+        assertTrue(teamAssignments.get(0).path("assignedBy").asLong() > 0);
+        assertFalse(teamAssignments.get(0).path("assignedByName").asText().isBlank());
+        assertFalse(teamAssignments.get(0).path("expertName").asText().isBlank());
         assertEquals(400, postJson("/api/review/assign", school,
                 Map.of("teamId", teamId, "expertId", 40)).path("code").asInt());
         JsonNode expertVersions = getJson("/api/work/" + teamId + "/versions", expert);
@@ -260,6 +271,16 @@ class MySQLCoreFlowIntegrationTest {
         assertTrue(completedTeam.path("reviewCompleted").asBoolean());
         assertEquals("COMPLETED", completedTeam.path("reviewStatus").asText());
         assertEquals(93.0, completedTeam.path("reviewScore").asDouble(), 0.001);
+        JsonNode statsAfterReviews = getJson("/api/stats/school", school);
+        assertTrue(statsAfterReviews.path("data").path("pendingSchool").asInt() >= 1);
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", school).path("data").path("records"),
+                "评审完成待校级推荐"));
+        List<JsonNode> completedAssignments = findAssignments(
+                getJson("/api/review/assignments", school).path("data"), teamId);
+        assertEquals(2, completedAssignments.size());
+        assertTrue(completedAssignments.get(0).path("score").decimalValue().signum() > 0
+                || completedAssignments.get(1).path("score").decimalValue().signum() > 0);
         assertSuccess(postJson("/api/team/" + teamId + "/recommend", school,
                 Map.of("ok", "true")));
         JsonNode scoreboard = getJson("/api/award/scoreboard", school);
@@ -762,6 +783,14 @@ class MySQLCoreFlowIntegrationTest {
         return objectMapper.createObjectNode();
     }
 
+    private List<JsonNode> findAssignments(JsonNode rows, long teamId) {
+        List<JsonNode> result = new ArrayList<>();
+        for (JsonNode row : rows) {
+            if (row.path("teamId").asLong() == teamId) result.add(row);
+        }
+        return result;
+    }
+
     private JsonNode findTeamByEdition(JsonNode rows, long editionId) {
         for (JsonNode row : rows) {
             if (row.path("editionId").asLong() == editionId) return row;
@@ -779,6 +808,13 @@ class MySQLCoreFlowIntegrationTest {
     private boolean containsNotice(JsonNode notices, String title) {
         for (JsonNode notice : notices) {
             if (title.equals(notice.path("title").asText())) return true;
+        }
+        return false;
+    }
+
+    private boolean containsMessage(JsonNode messages, String title) {
+        for (JsonNode message : messages) {
+            if (title.equals(message.path("title").asText())) return true;
         }
         return false;
     }

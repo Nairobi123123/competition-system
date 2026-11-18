@@ -40,6 +40,7 @@ const routes = [
       { path: 'school/credit', meta: { title: '学分终审' }, component: () => import('../views/school/CreditFinal.vue') },
       { path: 'school/fund', meta: { title: '经费终审' }, component: () => import('../views/school/FundAudit.vue') },
       { path: 'school/fund-pay', meta: { title: '财务打款结算' }, component: () => import('../views/school/FundPay.vue') },
+      { path: 'school/messages', meta: { title: '消息通知' }, component: () => import('../views/student/Messages.vue') },
       { path: 'school/stats', meta: { title: '数据大屏' }, component: () => import('../views/school/Stats.vue') },
       { path: 'school/config', meta: { title: '规则与流程说明' }, component: () => import('../views/school/Config.vue') },
       // ===== 评审专家 =====

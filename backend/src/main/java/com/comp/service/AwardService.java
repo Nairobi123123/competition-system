@@ -247,6 +247,11 @@ public class AwardService {
         awardMapper.updateById(award);
         workflowService.notify(team.getLeaderId(), pass ? "获奖初核通过" : "获奖初核被驳回",
                 pass ? "获奖信息已进入学校复核" : "请补充或更正获奖材料", "AWARD", award.getId());
+        if (pass) {
+            workflowService.notifyRole("SCHOOL_ADMIN", null, "获奖信息待校级复核",
+                    "队伍“" + team.getTeamName() + "”的获奖信息已通过学院核验，等待学校复核",
+                    "AWARD", award.getId());
+        }
         workflowService.record(pass ? "获奖学院初核通过" : "获奖学院初核驳回", "AWARD", id,
                 pass ? "学院核验证书通过" : "学院核验证书未通过");
         return Result.ok();

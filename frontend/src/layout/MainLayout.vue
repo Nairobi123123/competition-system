@@ -121,6 +121,7 @@ const roleMap = {
       { path: '/school/credit', label: '学分终审', icon: '<path d="M12 2v20M17 6H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6"/>' },
       { path: '/school/fund', label: '经费终审', icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>' },
       { path: '/school/fund-pay', label: '财务打款结算', icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>' },
+      { path: '/school/messages', label: '消息通知', icon: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M10.3 21a2 2 0 003.4 0"/>', badge: unread },
       { path: '/school/stats', label: '数据大屏', icon: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>' },
       { path: '/school/config', label: '规则与流程说明', icon: '<path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5h.1a1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>' },
     ]
@@ -151,7 +152,7 @@ const menus = computed(() => {
   if (!r) return []
   return [
     { sec: r.sec },
-    ...r.menus.map(m => ({ ...m, badge: m.path === '/student/messages' && unread.value > 0 ? unread.value : m.badge })),
+    ...r.menus.map(m => ({ ...m, badge: m.path.endsWith('/messages') && unread.value > 0 ? unread.value : m.badge })),
     { path: '/profile', label: '个人中心', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>' }
   ]
 })
@@ -209,12 +210,10 @@ async function submitPasswordChange() {
 
 // 把原来的请求封装成一个函数
 const fetchUnread = async () => {
-  if (user.userType === 'STUDENT') {
-    try {
-      const { data } = await api.get('/message/unread-count')
-      unread.value = data
-    } catch (e) { /* ignore */ }
-  }
+  try {
+    const { data } = await api.get('/message/unread-count')
+    unread.value = data
+  } catch (e) { /* ignore */ }
 }
 
 onMounted(() => {

@@ -79,7 +79,9 @@ public class StatsService {
         List<CompTeam> approvedTeams = teamMapper.selectList(
                 new LambdaQueryWrapper<CompTeam>().eq(CompTeam::getStatus, "APPROVED"));
         long pendingSchool = 0;
+        long pendingReviewAssignment = 0;
         long inReviewTeams = 0;
+        long waitingWorkTeams = 0;
         for (CompTeam team : approvedTeams) {
             CompWork work = workMapper.selectOne(new LambdaQueryWrapper<CompWork>()
                     .eq(CompWork::getTeamId, team.getId()));
@@ -93,13 +95,27 @@ public class StatsService {
             long assigned = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
                     .eq(CompReviewTask::getTeamId, team.getId())
                     .in(CompReviewTask::getStatus, "PENDING", "COMPLETED"));
-            if (hasWork && assigned >= required && completed >= required) pendingSchool++;
-            else inReviewTeams++;
+            if (!hasWork) waitingWorkTeams++;
+            else if (assigned < required) pendingReviewAssignment++;
+            else if (completed < required) inReviewTeams++;
+            else pendingSchool++;
         }
         long recommendedTeams = teamMapper.selectCount(
                 new LambdaQueryWrapper<CompTeam>().eq(CompTeam::getStatus, "RECOMMENDED"));
         long approvedAwards = awardMapper.selectCount(
                 new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, "APPROVED"));
+        long pendingAwardSchool = awardMapper.selectCount(
+                new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, "PENDING_SCHOOL"));
+        long pendingCreditSchool = creditMapper.selectCount(
+                new LambdaQueryWrapper<CompCreditApp>().eq(CompCreditApp::getStatus, "PENDING_SCHOOL"));
+        long pendingFundSchool = fundMapper.selectCount(
+                new LambdaQueryWrapper<CompFundApp>().eq(CompFundApp::getStatus, "PENDING_SCHOOL"));
+        long pendingFundPayment = fundMapper.selectCount(new LambdaQueryWrapper<CompFundApp>()
+                .eq(CompFundApp::getStatus, "APPROVED")
+                .isNotNull(CompFundApp::getBankName)
+                .ne(CompFundApp::getBankName, "")
+                .isNotNull(CompFundApp::getBankAccount)
+                .ne(CompFundApp::getBankAccount, ""));
         long totalCredits = creditMapper.selectCount(null);
         BigDecimal approvedCredits = creditMapper.selectList(
                         new LambdaQueryWrapper<CompCreditApp>().eq(CompCreditApp::getStatus, "APPROVED"))
@@ -119,7 +135,13 @@ public class StatsService {
         result.put("totalTeams", totalTeams);
         result.put("approvedTeams", recommendedTeams);
         result.put("pendingSchool", pendingSchool);
+        result.put("pendingReviewAssignment", pendingReviewAssignment);
         result.put("inReviewTeams", inReviewTeams);
+        result.put("waitingWorkTeams", waitingWorkTeams);
+        result.put("pendingAwardSchool", pendingAwardSchool);
+        result.put("pendingCreditSchool", pendingCreditSchool);
+        result.put("pendingFundSchool", pendingFundSchool);
+        result.put("pendingFundPayment", pendingFundPayment);
         result.put("awards", approvedAwards);
         result.put("credits", totalCredits);
         result.put("approvedCredits", approvedCredits);

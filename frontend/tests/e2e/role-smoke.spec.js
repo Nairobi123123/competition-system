@@ -23,7 +23,7 @@ const roles = [
     role: '学校管理员',
     username: 's001',
     home: '/school/dashboard',
-    paths: ['/school/contests', '/school/editions', '/school/register', '/school/award', '/school/credit', '/school/stats']
+    paths: ['/school/contests', '/school/editions', '/school/register', '/school/award', '/school/credit', '/school/messages', '/school/stats']
   },
   {
     role: '评审专家',
@@ -72,8 +72,12 @@ for (const account of roles) {
 
     if (account.username === 's001') {
       await page.goto('/school/dashboard')
+      await expect(page.getByRole('heading', { name: '我的待办' })).toBeVisible()
       await expect(page.getByText('截止与待办提醒')).toBeVisible()
       await expect(page.getByRole('button', { name: '立即执行提醒' })).toBeVisible()
+      await page.goto('/school/register')
+      await page.getByText('分配记录', { exact: true }).click()
+      await expect(page.getByRole('heading', { name: '评审分配与处理记录' })).toBeVisible()
     }
     if (account.username === 'c001') {
       await page.goto('/college/register')

@@ -242,6 +242,11 @@ public class CreditService {
 
         workflowService.notify(credit.getUserId(), pass ? "学分院级审核通过" : "学分院级审核被驳回",
                 pass ? "申请已进入学校终审" : "请查看审核意见并重新申请", "CREDIT", credit.getId());
+        if (pass) {
+            workflowService.notifyRole("SCHOOL_ADMIN", null, "学分申请待学校终审",
+                    "学生“" + student.getRealName() + "”的学分申请已通过学院审核，等待学校终审",
+                    "CREDIT", credit.getId());
+        }
         workflowService.record(pass ? "学分学院审核通过" : "学分学院审核驳回", "CREDIT", id,
                 pass ? "学院审核通过" : "学院审核驳回");
         return Result.ok();

@@ -124,6 +124,9 @@ public class WorkService {
             workflowService.notify(team.getTeacherId(), "学生已提交作品",
                     "队伍“" + team.getTeamName() + "”提交了作品", "REVIEW", teamId);
         }
+        workflowService.notifyRole("SCHOOL_ADMIN", null, "作品待分配评审",
+                "队伍“" + team.getTeamName() + "”已提交作品，请分配评审专家",
+                "REVIEW", teamId);
         workflowService.record("提交作品", "WORK", work.getId(), "队长提交作品：" + work.getWorkTitle());
         return Result.ok(work);
     }

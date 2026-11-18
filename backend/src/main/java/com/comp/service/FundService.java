@@ -172,6 +172,11 @@ public class FundService {
         sendMessage(app.getApplicantId(), pass ? "经费报销进度更新" : "经费报销被驳回",
                 pass ? "您的报销申请已通过【指导教师】审核，正在等待学院审核。"
                         : "您的报销申请被指导教师驳回，原因：" + normalizedNote, "FUND");
+        if (pass) {
+            workflowService.notifyRole("COLLEGE_ADMIN", team.getCollegeId(), "经费申请待学院审核",
+                    "队伍“" + team.getTeamName() + "”的经费申请已通过教师审核，等待学院审核",
+                    "FUND", app.getId());
+        }
         workflowService.record(pass ? "经费教师审核通过" : "经费教师审核驳回",
                 "FUND", id, normalizedNote);
 
@@ -229,6 +234,11 @@ public class FundService {
         sendMessage(app.getApplicantId(), pass ? "经费报销进度更新" : "经费报销被驳回",
                 pass ? "您的报销申请已通过【学院】审核，正在等待学校财务终审。"
                         : "您的报销申请被学院驳回，原因：" + normalizedNote, "FUND");
+        if (pass) {
+            workflowService.notifyRole("SCHOOL_ADMIN", null, "经费申请待学校终审",
+                    "队伍“" + team.getTeamName() + "”的经费申请已通过学院审核，等待学校终审",
+                    "FUND", app.getId());
+        }
         workflowService.record(pass ? "经费学院审核通过" : "经费学院审核驳回",
                 "FUND", id, normalizedNote);
 

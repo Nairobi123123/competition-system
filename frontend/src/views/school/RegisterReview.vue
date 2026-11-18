@@ -4,6 +4,7 @@
       <div class="review-tabs" style="display:flex;gap:22px;align-items:center">
         <div class="tab" :class="{ on: activeTab === 'recommend' }" @click="activeTab = 'recommend'">报名推荐</div>
         <div class="tab" :class="{ on: activeTab === 'assign' }" @click="activeTab = 'assign'">评审任务分配</div>
+        <div class="tab" :class="{ on: activeTab === 'history' }" @click="activeTab = 'history'">分配记录</div>
         <div class="tab" :class="{ on: activeTab === 'award' }" @click="activeTab = 'award'">获奖登记</div>
         <button class="btn btn-sm btn-ghost" style="margin-left:auto" @click="loadAll">刷新数据</button>
       </div>
@@ -101,6 +102,35 @@
             >
               确认分配
             </button>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div v-if="activeTab === 'history'" class="panel">
+      <h3>评审分配与处理记录</h3>
+      <p class="panel-tip">每次分配都会保留分配人、分配时间、评审专家和后续处理状态，不会因为专家完成评分而消失。</p>
+      <el-empty v-if="assignmentHistory.length === 0" description="暂无评审分配记录" />
+      <table v-else class="tbl">
+        <thead>
+        <tr>
+          <th>参赛队伍</th><th>竞赛 / 届次</th><th>评审专家</th>
+          <th>分配人</th><th>分配时间</th><th>处理状态</th><th>评分 / 提交时间</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr v-for="record in assignmentHistory" :key="record.taskId">
+          <td><b>{{ record.teamName }}</b><div style="font-size:12px;color:var(--ink-3)">{{ record.workTitle }}</div></td>
+          <td>{{ record.competitionName }}<div style="font-size:12px;color:var(--ink-3)">{{ record.editionName }}</div></td>
+          <td>{{ record.expertName }}</td>
+          <td>{{ record.assignedByName }}</td>
+          <td>{{ fmtTime(record.assignedAt) }}</td>
+          <td><span class="badge" :class="assignmentStatus(record.status).cls">{{ assignmentStatus(record.status).text }}</span></td>
+          <td>
+            <span v-if="record.score != null">{{ record.score }} 分</span>
+            <span v-else style="color:var(--ink-3)">尚未评分</span>
+            <div v-if="record.submitTime" style="font-size:12px;color:var(--ink-3)">{{ fmtTime(record.submitTime) }}</div>
           </td>
         </tr>
         </tbody>
@@ -223,13 +253,14 @@ import { auditStatus, fmtTime } from '../../utils/ui'
 
 const route = useRoute()
 //  默认进入分配页面
-const activeTab = ref(['recommend', 'assign', 'award'].includes(route.query.tab)
+const activeTab = ref(['recommend', 'assign', 'history', 'award'].includes(route.query.tab)
   ? route.query.tab : 'recommend')
 
 const experts = ref([])
 const unassignedWorks = ref([])
 const scoreboard = ref([])
 const approvalTeams = ref([])
+const assignmentHistory = ref([])
 
 // 级联字典数据
 const filterOptions = ref([])
@@ -305,15 +336,17 @@ onMounted(async () => {
 })
 
 async function loadAll() {
-  const [expertResult, workResult, scoreResult, approvedResult] = await Promise.all([
+  const [expertResult, workResult, historyResult, scoreResult, approvedResult] = await Promise.all([
     api.get('/review/experts'),
     api.get('/review/unassigned'),
+    api.get('/review/assignments'),
     api.get('/award/scoreboard'),
     api.get('/team/approved')
   ])
 
   experts.value = expertResult.data
   unassignedWorks.value = workResult.data
+  assignmentHistory.value = historyResult.data || []
   approvalTeams.value = approvedResult.data || []
 
   unassignedWorks.value.forEach(w => {
@@ -350,6 +383,14 @@ function reviewProgressText(team) {
   const completed = Number(team.completedReviewCount || 0)
   if (assigned < required) return `待分配评审 ${assigned}/${required}`
   return `专家评审中 ${completed}/${required}`
+}
+
+function assignmentStatus(status) {
+  return {
+    PENDING: { text: '待专家评分', cls: 'st-pending' },
+    COMPLETED: { text: '已完成评分', cls: 'st-pass' },
+    VOIDED: { text: '已作废', cls: 'st-info' }
+  }[status] || { text: '状态更新中', cls: 'st-info' }
 }
 
 function availableExperts(work) {
