@@ -30,5 +30,15 @@ SET v.rule_json = JSON_SET(
         JSON_CONTAINS_PATH(v.rule_json, 'one', '$.reviewExpertCount') = 1,
         JSON_EXTRACT(v.rule_json, '$.reviewExpertCount'),
         COALESCE(e.review_expert_count, 1)
+    ),
+    '$.workEnd',
+    IF(
+        JSON_CONTAINS_PATH(v.rule_json, 'one', '$.workEnd') = 1,
+        JSON_EXTRACT(v.rule_json, '$.workEnd'),
+        IF(
+            e.work_end IS NULL,
+            JSON_EXTRACT('null', '$'),
+            DATE_FORMAT(e.work_end, '%Y-%m-%dT%H:%i:%s')
+        )
     )
 );
