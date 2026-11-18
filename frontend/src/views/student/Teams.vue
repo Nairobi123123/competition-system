@@ -66,7 +66,7 @@
             <el-option v-for="e in editions" :key="e.editionId" :label="editionOptionLabel(e)" :value="e.editionId" />
           </el-select>
         </el-form-item>
-        <el-form-item label="队伍名称" required>
+        <el-form-item :label="isIndividualEdition ? '报名名称' : '队伍名称'" required>
           <el-input v-model="createForm.teamName" placeholder="给队伍起个名字" />
         </el-form-item>
         <el-form-item label="指导教师" required>
@@ -128,7 +128,7 @@
           </div>
         </div>
 
-        <div v-if="isLeader && canEditTeam(detail.team.status)" style="margin-top:12px;display:flex;gap:8px;align-items:center;">
+        <div v-if="isLeader && canEditTeam(detail.team.status) && detail.edition?.isTeam !== 0" style="margin-top:12px;display:flex;gap:8px;align-items:center;">
           <el-input v-model="addKw" placeholder="输入学号搜索并发送邀请" style="width:200px;" @input="searchAdd" />
           <el-select v-model="newMemberId" placeholder="选择队员" style="width:180px;">
             <el-option v-for="s in addResults" :key="s.id" :label="s.realName + '（' + s.username + '）'" :value="s.id" />
@@ -237,6 +237,7 @@ const acceptedMembers = computed(() => detail.value.members
     .filter(m => m.status === 'ACCEPTED')
     .sort((a, b) => Number(a.memberRank) - Number(b.memberRank)))
 const selectedEdition = computed(() => editions.value.find(item => item.editionId === createForm.value.editionId) || null)
+const isIndividualEdition = computed(() => selectedEdition.value?.isTeam === 0)
 
 onMounted(load)
 async function load() {
@@ -298,6 +299,9 @@ async function openEdit(item) {
 function onEditionChange() {
   createForm.value.memberIds = []
   studentResults.value = []
+  if (isIndividualEdition.value && !createForm.value.teamName) {
+    createForm.value.teamName = `${user.realName || '学生'}个人报名`
+  }
   if (!selectedEdition.value || selectedEdition.value.isTeam !== 0) searchStudent(true)
 }
 
@@ -320,7 +324,9 @@ async function searchStudent(loadAll = false) {
 
 async function submitCreate() {
   if (!createForm.value.editionId) return ElMessage.warning('请选择竞赛届次')
-  if (!createForm.value.teamName.trim()) return ElMessage.warning('请填写队伍名称')
+  if (!createForm.value.teamName.trim()) {
+    return ElMessage.warning(isIndividualEdition.value ? '请填写报名名称' : '请填写队伍名称')
+  }
   if (!createForm.value.teacherId) return ElMessage.warning('请选择指导教师')
   if (editTeamId.value) {
     await api.put(`/team/${editTeamId.value}`, createForm.value)
