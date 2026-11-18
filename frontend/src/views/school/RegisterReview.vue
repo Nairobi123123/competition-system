@@ -2,9 +2,39 @@
   <div>
     <div class="panel" style="padding:14px 22px">
       <div class="review-tabs" style="display:flex;gap:22px;align-items:center">
+        <div class="tab" :class="{ on: activeTab === 'recommend' }" @click="activeTab = 'recommend'">报名推荐</div>
         <div class="tab" :class="{ on: activeTab === 'assign' }" @click="activeTab = 'assign'">评审任务分配</div>
         <div class="tab" :class="{ on: activeTab === 'award' }" @click="activeTab = 'award'">获奖登记</div>
       </div>
+    </div>
+
+    <div v-if="activeTab === 'recommend'" class="panel">
+      <h3>学院通过队伍与校级推荐</h3>
+      <p class="panel-tip">学院审核通过的队伍在这里进入推荐名单，或填写原因退回学院。</p>
+      <el-empty v-if="approvalTeams.length === 0" description="暂无等待校级推荐的队伍" />
+      <table v-else class="tbl">
+        <thead>
+        <tr>
+          <th>队伍</th><th>竞赛</th><th>届次</th><th>学院</th>
+          <th>队长</th><th>指导教师</th><th>申请时间</th><th>操作</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr v-for="team in approvalTeams" :key="team.id">
+          <td><b>{{ team.teamName }}</b></td>
+          <td>{{ team.competitionName || '未知竞赛' }}</td>
+          <td>{{ team.editionName || '未知届次' }}</td>
+          <td>{{ team.collegeName || '—' }}</td>
+          <td>{{ team.leaderName }}</td>
+          <td>{{ team.teacherName || '—' }}</td>
+          <td>{{ fmtTime(team.createTime) }}</td>
+          <td class="row-act">
+            <button class="btn btn-sm btn-teal" @click="recommend(team, true)">推荐</button>
+            <button class="btn btn-sm btn-red" @click="recommend(team, false)">退回</button>
+          </td>
+        </tr>
+        </tbody>
+      </table>
     </div>
 
     <div v-if="activeTab === 'assign'" class="panel">
@@ -178,16 +208,18 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { auditStatus, fmtTime } from '../../utils/ui'
 
 const route = useRoute()
 //  默认进入分配页面
-const activeTab = ref(['assign', 'award'].includes(route.query.tab) ? route.query.tab : 'assign')
+const activeTab = ref(['recommend', 'assign', 'award'].includes(route.query.tab)
+  ? route.query.tab : 'recommend')
 
 const experts = ref([])
 const unassignedWorks = ref([])
 const scoreboard = ref([])
+const approvalTeams = ref([])
 
 // 级联字典数据
 const filterOptions = ref([])
@@ -263,14 +295,16 @@ onMounted(async () => {
 })
 
 async function loadAll() {
-  const [expertResult, workResult, scoreResult] = await Promise.all([
+  const [expertResult, workResult, scoreResult, approvedResult] = await Promise.all([
     api.get('/review/experts'),
     api.get('/review/unassigned'),
-    api.get('/award/scoreboard')
+    api.get('/award/scoreboard'),
+    api.get('/team/approved')
   ])
 
   experts.value = expertResult.data
   unassignedWorks.value = workResult.data
+  approvalTeams.value = approvedResult.data || []
 
   unassignedWorks.value.forEach(w => {
     const available = availableExperts(w)
@@ -280,6 +314,23 @@ async function loadAll() {
   })
 
   scoreboard.value = scoreResult.data
+}
+
+async function recommend(team, pass) {
+  let reason = ''
+  if (!pass) {
+    const result = await ElMessageBox.prompt(
+      `请输入退回【${team.teamName}】的原因`,
+      '退回队伍',
+      { inputPlaceholder: '退回原因', inputValidator: value => Boolean(value?.trim()) || '请填写原因' }
+    )
+    reason = result.value.trim()
+  } else {
+    await ElMessageBox.confirm(`确认推荐【${team.teamName}】吗？`, '校级推荐', { type: 'warning' })
+  }
+  await api.post(`/team/${team.id}/recommend`, { ok: String(pass), reason })
+  ElMessage.success(pass ? '已推荐该队伍' : '已退回该队伍')
+  await loadAll()
 }
 
 function availableExperts(work) {

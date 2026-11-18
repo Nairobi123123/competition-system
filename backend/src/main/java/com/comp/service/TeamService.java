@@ -34,6 +34,7 @@ public class TeamService {
     private final RuleVersionService ruleVersionService;
     private final CompAwardMapper awardMapper;
     private final CompFundAppMapper fundMapper;
+    private final CompCollegeMapper collegeMapper;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Result<Map<String, Object>> create(Map<String, Object> body) {
@@ -960,15 +961,19 @@ public class TeamService {
         if (teams.isEmpty()) return List.of();
         Set<Long> userIds = new HashSet<>();
         Set<Long> editionIds = new HashSet<>();
+        Set<Long> collegeIds = new HashSet<>();
         for (CompTeam team : teams) {
             userIds.add(team.getLeaderId());
             if (team.getTeacherId() != null) userIds.add(team.getTeacherId());
             editionIds.add(team.getEditionId());
+            collegeIds.add(team.getCollegeId());
         }
         Map<Long, CompUser> users = userMapper.selectBatchIds(userIds).stream()
                 .collect(Collectors.toMap(CompUser::getId, item -> item));
         Map<Long, CompEdition> editions = editionMapper.selectBatchIds(editionIds).stream()
                 .collect(Collectors.toMap(CompEdition::getId, item -> item));
+        Map<Long, CompCollege> colleges = collegeMapper.selectBatchIds(collegeIds).stream()
+                .collect(Collectors.toMap(CompCollege::getId, item -> item));
         Set<Long> competitionIds = editions.values().stream()
                 .map(CompEdition::getCompetitionId)
                 .filter(Objects::nonNull)
@@ -999,6 +1004,9 @@ public class TeamService {
             row.put("teamName", team.getTeamName());
             row.put("status", team.getStatus());
             row.put("createTime", team.getCreateTime());
+            row.put("collegeId", team.getCollegeId());
+            CompCollege college = colleges.get(team.getCollegeId());
+            row.put("collegeName", college == null ? "" : college.getName());
 
             CompUser leader = userMap.get(team.getLeaderId());
             row.put("leaderName", leader == null ? "" : leader.getRealName());
