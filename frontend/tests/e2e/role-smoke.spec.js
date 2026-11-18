@@ -11,13 +11,13 @@ const roles = [
     role: '教师',
     username: 't001',
     home: '/teacher/dashboard',
-    paths: ['/teacher/pending', '/teacher/teams', '/teacher/works', '/teacher/achievements']
+    paths: ['/teacher/pending', '/teacher/teams', '/teacher/works', '/teacher/achievements', '/teacher/messages']
   },
   {
     role: '学院管理员',
     username: 'c001',
     home: '/college/dashboard',
-    paths: ['/college/register', '/college/award', '/college/credit', '/college/fund', '/college/stats']
+    paths: ['/college/register', '/college/award', '/college/credit', '/college/fund', '/college/messages', '/college/stats']
   },
   {
     role: '学校管理员',
@@ -29,7 +29,7 @@ const roles = [
     role: '评审专家',
     username: 'e001',
     home: '/expert/tasks',
-    paths: ['/expert/tasks']
+    paths: ['/expert/tasks', '/expert/messages']
   },
   {
     role: '系统管理员',

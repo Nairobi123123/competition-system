@@ -84,6 +84,9 @@ public class CreditService {
         if (existing == null) creditMapper.insert(app);
         else creditMapper.updateById(app);
 
+        workflowService.notifyRole("COLLEGE_ADMIN", student.getCollegeId(), "学分申请待学院审核",
+                "学生“" + student.getRealName() + "”提交了校内获奖学分申请，等待学院审核",
+                "CREDIT", app.getId());
         workflowService.record("发起学分申请", "CREDIT", app.getId(), "学生基于校内获奖发起学分申请");
         return Result.ok(app);
     }
@@ -156,6 +159,9 @@ public class CreditService {
         app.setCreateTime(LocalDateTime.now());
         if (existing == null) creditMapper.insert(app);
         else creditMapper.updateById(app);
+        workflowService.notifyRole("COLLEGE_ADMIN", student.getCollegeId(), "校外学分申请待学院审核",
+                "学生“" + student.getRealName() + "”提交了校外获奖学分申请，等待学院审核",
+                "CREDIT", app.getId());
         workflowService.record("发起校外学分申请", "CREDIT", app.getId(), compName.trim());
         return Result.ok(app);
     }

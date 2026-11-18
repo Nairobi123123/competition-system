@@ -351,6 +351,9 @@ public class FundService {
             app.setAuditNote("");
         }
         fundMapper.updateById(app);
+        workflowService.notifyRole("SCHOOL_ADMIN", null, "经费打款账户待处理",
+                "队伍“" + app.getTeamName() + "”的经费申请已填写打款账户，请安排打款",
+                "FUND", id);
         return Result.ok("账户信息已提交，等待财务打款");
     }
 

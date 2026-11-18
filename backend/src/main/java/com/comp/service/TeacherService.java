@@ -20,6 +20,7 @@ public class TeacherService {
     private final CompWorkMapper workMapper;
     private final CompWorkVersionMapper workVersionMapper;
     private final CompAwardMapper awardMapper;
+    private final CompFundAppMapper fundMapper;
     private final CompUserMapper userMapper;
 
     public Result<Map<String, Object>> stats() {
@@ -43,12 +44,17 @@ public class TeacherService {
                 .eq(CompAward::getStatus, "APPROVED")
                 .inSql(CompAward::getTeamId,
                         "SELECT id FROM comp_team WHERE teacher_id = " + teacherId));
+        long pendingFund = fundMapper.selectCount(new LambdaQueryWrapper<CompFundApp>()
+                .eq(CompFundApp::getStatus, "PENDING_TEACHER")
+                .inSql(CompFundApp::getTeamId,
+                        "SELECT id FROM comp_team WHERE teacher_id = " + teacherId));
         Map<String, Object> result = new HashMap<>();
         result.put("pending", pending);
         result.put("totalTeams", totalTeams);
         result.put("returned", returned);
         result.put("works", works);
         result.put("awards", awards);
+        result.put("pendingFund", pendingFund);
         return Result.ok(result);
     }
 

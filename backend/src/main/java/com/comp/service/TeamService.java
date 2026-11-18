@@ -522,6 +522,11 @@ public class TeamService {
         teamMapper.updateById(team);
         notifyTeamMembers(team, agree ? "指导教师已确认" : "指导邀请被拒绝",
                 agree ? "报名已进入学院审核" : "请查看驳回原因", "REG");
+        if (agree) {
+            workflowService.notifyRole("COLLEGE_ADMIN", team.getCollegeId(), "报名待学院审核",
+                    "队伍“" + team.getTeamName() + "”已由指导教师确认，等待学院审核",
+                    "REG", teamId);
+        }
         workflowService.record(agree ? "确认指导" : "拒绝指导", "TEAM", teamId,
                 agree ? "指导教师确认指导" : "指导教师拒绝指导");
         return Result.ok();

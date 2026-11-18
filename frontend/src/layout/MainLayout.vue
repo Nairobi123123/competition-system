@@ -97,6 +97,7 @@ const roleMap = {
       { path: '/teacher/works', label: '作品进度', icon: '<path d="M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>' },
       { path: '/teacher/fund', label: '经费审批', icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>' },
       { path: '/teacher/achievements', label: '指导成果', icon: '<circle cx="12" cy="9" r="6"/><path d="M9 14.5L8 21l4-2.2L16 21l1-6.5"/>' },
+      { path: '/teacher/messages', label: '消息通知', icon: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M10.3 21a2 2 0 003.4 0"/>', badge: unread },
     ]
   },
   COLLEGE_ADMIN: {
@@ -107,6 +108,7 @@ const roleMap = {
       { path: '/college/award', label: '获奖核验', icon: '<circle cx="12" cy="9" r="6"/><path d="M9 14.5L8 21l4-2.2L16 21l1-6.5"/>' },
       { path: '/college/credit', label: '学分院级审核', icon: '<path d="M12 2v20M17 6H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6"/>' },
       { path: '/college/fund', label: '经费院级审核', icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>' },
+      { path: '/college/messages', label: '消息通知', icon: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M10.3 21a2 2 0 003.4 0"/>', badge: unread },
       { path: '/college/stats', label: '本院统计', icon: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>' },
     ]
   },
@@ -130,6 +132,7 @@ const roleMap = {
     name: '评审专家', sec: '评审端',
     menus: [
       { path: '/expert/tasks', label: '评审任务', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
+      { path: '/expert/messages', label: '消息通知', icon: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M10.3 21a2 2 0 003.4 0"/>', badge: unread },
     ]
   },
   SYS_ADMIN: {

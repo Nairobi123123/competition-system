@@ -167,6 +167,9 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals("ACCEPTED", memberStatus(resubmitted.path("data").path("members"), 2));
         assertSuccess(postJson("/api/team/" + teamId + "/confirm-teacher", teacher,
                 Map.of("agree", "true")));
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", college).path("data").path("records"),
+                "报名待学院审核"));
         assertSuccess(postJson("/api/team/" + teamId + "/audit-college", college,
                 Map.of("pass", "true", "reason", "学院通过")));
         JsonNode recommendBeforeWork = postJson("/api/team/" + teamId + "/recommend", school,
@@ -302,6 +305,9 @@ class MySQLCoreFlowIntegrationTest {
         ));
         assertSuccess(award);
         long awardId = award.path("data").path("id").asLong();
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", college).path("data").path("records"),
+                "获奖信息待学院核验"));
         assertSuccess(postJson("/api/award/" + awardId + "/audit-college", college,
                 Map.of("pass", "true", "note", "学院核验")));
         assertSuccess(postJson("/api/award/" + awardId + "/audit-school", school,
@@ -310,6 +316,9 @@ class MySQLCoreFlowIntegrationTest {
         JsonNode credit = postJson("/api/student/apply-credit", student1, Map.of("awardId", awardId));
         assertSuccess(credit);
         long creditId = credit.path("data").path("id").asLong();
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", college).path("data").path("records"),
+                "学分申请待学院审核"));
         assertSuccess(postJson("/api/credit/" + creditId + "/audit-college", college,
                 Map.of("pass", "true", "note", "学院通过")));
         assertSuccess(postJson("/api/credit/" + creditId + "/audit-school", school,
@@ -352,6 +361,8 @@ class MySQLCoreFlowIntegrationTest {
                 "invoicePath", invoicePath
         ));
         assertSuccess(fund);
+        JsonNode teacherStatsWithFund = getJson("/api/teacher/stats", teacher);
+        assertTrue(teacherStatsWithFund.path("data").path("pendingFund").asInt() >= 1);
         JsonNode funds = getJson("/api/fund/my", student1);
         long fundId = funds.path("data").get(0).path("id").asLong();
         assertSuccess(postJson("/api/fund/" + fundId + "/audit-teacher", teacher,
@@ -369,12 +380,18 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals("PENDING_TEACHER", fundsAfterRetry.path("data").get(0).path("status").asText());
         assertSuccess(postJson("/api/fund/" + fundId + "/audit-teacher", teacher,
                 Map.of("pass", "true", "note", "教师通过")));
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", college).path("data").path("records"),
+                "经费申请待学院审核"));
         assertSuccess(postJson("/api/fund/" + fundId + "/audit-college", college,
                 Map.of("pass", "true", "note", "学院通过")));
         assertSuccess(postJson("/api/fund/" + fundId + "/audit-school", school,
                 Map.of("pass", "true", "note", "学校通过")));
         assertSuccess(postJson("/api/fund/" + fundId + "/bank-info", student1,
                 Map.of("bankName", "中国工商银行", "bankAccount", "6222020202020202")));
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", school).path("data").path("records"),
+                "经费打款账户待处理"));
         assertSuccess(postJson("/api/fund/" + fundId + "/mark-paid", school,
                 Map.of("paymentNote", "集成测试模拟支付")));
         JsonNode paidFunds = getJson("/api/fund/my", student1);

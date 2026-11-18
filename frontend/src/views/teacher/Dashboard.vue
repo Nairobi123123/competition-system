@@ -25,7 +25,19 @@
     </div>
 
     <div class="panel">
-      <h3>待办事项</h3>
+      <h3>我的待办</h3>
+      <el-empty v-if="todoItems.every(item => item.count === 0)" description="当前没有需要处理的待办" />
+      <div v-else class="todo-list">
+        <div v-for="item in todoItems" :key="item.label" class="todo-row">
+          <div><b>{{ item.label }}</b><small>{{ item.count }} 项待处理</small></div>
+          <button class="btn btn-sm btn-teal" :disabled="item.count === 0"
+                  @click="$router.push(item.path)">去处理</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>待确认指导明细</h3>
       <el-empty v-if="pendingList.length === 0" description="暂无待办，一切顺利" />
       <table class="tbl" v-else>
         <thead><tr><th>队伍</th><th>队长</th><th>操作</th></tr></thead>
@@ -64,9 +76,16 @@ import { ref, computed, onMounted } from 'vue'
 import api from '../../api'
 
 const user = JSON.parse(localStorage.getItem('user') || '{}')
-const stats = ref({ pending: 0, totalTeams: 0, returned: 0, works: 0, awards: 0 })
+const stats = ref({
+  pending: 0, totalTeams: 0, returned: 0,
+  works: 0, awards: 0, pendingFund: 0
+})
 const pendingList = ref([])
 const returnedList = ref([])
+const todoItems = computed(() => [
+  { label: '指导邀请待确认', count: Number(stats.value.pending || 0), path: '/teacher/pending' },
+  { label: '经费申请待审批', count: Number(stats.value.pendingFund || 0), path: '/teacher/fund' }
+])
 
 const now = new Date()
 const greet = now.getHours() < 12 ? '上午好' : now.getHours() < 18 ? '下午好' : '晚上好'
@@ -82,3 +101,10 @@ onMounted(async () => {
   returnedList.value = (works.data || []).filter(team => team.teamStatus === 'REJECTED')
 })
 </script>
+
+<style scoped>
+.todo-list { display:grid; gap:10px; margin-top:12px; }
+.todo-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 13px; border:1px solid var(--line); border-radius:8px; background:#fbfcfe; }
+.todo-row small { display:block; margin-top:3px; color:var(--ink-3); }
+.todo-row .btn:disabled { opacity:.45; cursor:not-allowed; }
+</style>

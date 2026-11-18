@@ -184,6 +184,9 @@ public class AwardService {
 
         workflowService.notify(team.getLeaderId(), "获奖信息已登记",
                 "队伍“" + team.getTeamName() + "”的获奖信息已提交学院核验。", "AWARD", award.getId());
+        workflowService.notifyRole("COLLEGE_ADMIN", team.getCollegeId(), "获奖信息待学院核验",
+                "队伍“" + team.getTeamName() + "”的获奖信息等待学院核验",
+                "AWARD", award.getId());
         workflowService.record("登记获奖", "AWARD", award.getId(), "登记获奖并提交学院核验");
         return Result.ok(award);
     }

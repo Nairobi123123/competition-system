@@ -24,12 +24,14 @@ const routes = [
       { path: 'teacher/works', meta: { title: '作品进度' }, component: () => import('../views/teacher/Works.vue') },
       { path: 'teacher/fund', meta: { title: '经费审批' }, component: () => import('../views/teacher/FundAudit.vue') },
       { path: 'teacher/achievements', meta: { title: '指导成果' }, component: () => import('../views/teacher/Achievements.vue') },
+      { path: 'teacher/messages', meta: { title: '消息通知' }, component: () => import('../views/student/Messages.vue') },
       // ===== 学院管理 =====
       { path: 'college/dashboard', meta: { title: '工作台' }, component: () => import('../views/college/Dashboard.vue') },
       { path: 'college/register', meta: { title: '报名审核' }, component: () => import('../views/college/RegisterAudit.vue') },
       { path: 'college/award', meta: { title: '获奖核验' }, component: () => import('../views/college/AwardAudit.vue') },
       { path: 'college/credit', meta: { title: '学分院级审核' }, component: () => import('../views/college/CreditAudit.vue') },
       { path: 'college/fund', meta: { title: '经费院级审核' }, component: () => import('../views/college/FundAudit.vue') },
+      { path: 'college/messages', meta: { title: '消息通知' }, component: () => import('../views/student/Messages.vue') },
       { path: 'college/stats', meta: { title: '本院统计' }, component: () => import('../views/college/Stats.vue') },
       // ===== 学校管理 =====
       { path: 'school/dashboard', meta: { title: '工作台' }, component: () => import('../views/school/Dashboard.vue') },
@@ -45,6 +47,7 @@ const routes = [
       { path: 'school/config', meta: { title: '规则与流程说明' }, component: () => import('../views/school/Config.vue') },
       // ===== 评审专家 =====
       { path: 'expert/tasks', meta: { title: '评审任务' }, component: () => import('../views/expert/Tasks.vue') },
+      { path: 'expert/messages', meta: { title: '消息通知' }, component: () => import('../views/student/Messages.vue') },
       // ===== 系统管理员 =====
       { path: 'sys/dashboard', meta: { title: '工作台' }, component: () => import('../views/sys/Dashboard.vue') },
       { path: 'sys/org', meta: { title: '组织架构与账号' }, component: () => import('../views/sys/OrgManagement.vue') },
