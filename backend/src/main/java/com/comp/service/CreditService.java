@@ -339,14 +339,14 @@ public class CreditService {
             row.put("studentName", user == null ? "" : user.getRealName());
             row.put("studentUsername", user == null ? "" : user.getUsername());
 
-            CompTeam team = teams.get(credit.getTeamId());
+            CompTeam team = credit.getTeamId() == null ? null : teams.get(credit.getTeamId());
             if (team != null) {
                 row.put("teamId", team.getId());
                 row.put("teamName", team.getTeamName());
                 row.put("collegeId", team.getCollegeId());
             }
 
-            CompAward award = awards.get(credit.getAwardId());
+            CompAward award = credit.getAwardId() == null ? null : awards.get(credit.getAwardId());
             if (award != null) {
                 row.put("award", award.getAwardLevel());
                 row.put("certificatePath", award.getCertificatePath());

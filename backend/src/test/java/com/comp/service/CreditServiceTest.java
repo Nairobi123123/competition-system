@@ -5,6 +5,7 @@ import com.comp.common.UserContext;
 import com.comp.entity.CompAward;
 import com.comp.entity.CompCreditApp;
 import com.comp.entity.CompCreditRule;
+import com.comp.entity.CompUser;
 import com.comp.mapper.CompAwardMapper;
 import com.comp.mapper.CompCreditAppMapper;
 import com.comp.mapper.CompCreditRuleMapper;
@@ -20,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -138,6 +140,31 @@ class CreditServiceTest {
         assertEquals(400, result.getCode());
         assertEquals("申请后将超过 15 学分认定上限", result.getMsg());
         verify(creditMapper, org.mockito.Mockito.never()).insert(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void externalCreditWithoutAwardOrTeamCanBeMapped() {
+        CompUser student = student();
+        student.setRealName("测试学生");
+        student.setUsername("2023001");
+        when(userMapper.selectBatchIds(any())).thenReturn(List.of(student));
+
+        CompCreditApp external = new CompCreditApp();
+        external.setId(9L);
+        external.setUserId(1L);
+        external.setSourceType("EXTERNAL");
+        external.setExternalCompetition("全国大学生英语竞赛");
+        external.setExternalAwardLevel("省级一等奖");
+        external.setCreditApply(new BigDecimal("2.5"));
+        external.setStatus("PENDING_COLLEGE");
+
+        List<java.util.Map<String, Object>> rows = ReflectionTestUtils.invokeMethod(
+                service, "withNames", List.of(external));
+
+        assertEquals(1, rows.size());
+        assertEquals("全国大学生英语竞赛", rows.get(0).get("externalCompetition"));
+        assertEquals("省级一等奖", rows.get(0).get("externalAwardLevel"));
     }
 
     private CompAward approvedAward() {
