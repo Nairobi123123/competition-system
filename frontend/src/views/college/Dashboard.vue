@@ -2,8 +2,8 @@
   <div>
     <div class="hello">
       <div>
-        <h1>软件学院工作台</h1>
-        <p>学院层面报名审核、学分院级审核。</p>
+        <h1>{{ collegeLabel }}工作台</h1>
+        <p>学院层面报名审核、获奖核验、学分和经费院级审核。</p>
       </div>
     </div>
 
@@ -20,6 +20,7 @@
         <button class="btn btn-primary" @click="$router.push('/college/register')">报名审核</button>
         <button class="btn btn-primary" @click="$router.push('/college/award')">获奖核验</button>
         <button class="btn btn-primary" @click="$router.push('/college/credit')">学分审核</button>
+        <button class="btn btn-primary" @click="$router.push('/college/fund')">经费审核</button>
         <button class="btn btn-ghost" @click="$router.push('/college/stats')">本院统计</button>
       </div>
     </div>
@@ -27,11 +28,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import api from '../../api'
 
 const stats = ref({ total: 0, pendingCollege: 0, awards: 0 })
 const pendingAward = ref(0)
+const user = JSON.parse(localStorage.getItem('user') || '{}')
+const collegeLabel = computed(() => user.collegeName || '学院')
 
 onMounted(async () => {
   const [s, a] = await Promise.all([api.get('/stats/college'), api.get('/award/pending-college')])
