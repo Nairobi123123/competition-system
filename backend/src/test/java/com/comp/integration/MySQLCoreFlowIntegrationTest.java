@@ -25,12 +25,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -303,6 +309,76 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals(1, quotaRow.path("quota").asInt());
         assertEquals(0, quotaRow.path("remaining").asInt());
 
+        assertSuccess(postJson("/api/team/" + teamId + "/recommend", school,
+                Map.of("ok", "false", "reason", "释放测试名额")));
+        assertSuccess(postJson("/api/team/" + secondTeamId + "/audit-college", college,
+                Map.of("pass", "true", "reason", "使用释放名额")));
+
+        JsonNode quotaReductionRejected = postJson("/api/competition/edition/2/rules", school, Map.of(
+                "crossCollegeAllowed", true,
+                "maxCompetitionsPerStudent", 0,
+                "eligibleCollegeIds", List.of(1, 2),
+                "eligibleMajors", List.of("软件工程", "计算机科学与技术"),
+                "eligibleGrades", List.of("2023"),
+                "quotas", Map.of("1", 0, "2", 5)
+        ));
+        assertEquals(400, quotaReductionRejected.path("code").asInt());
+        assertTrue(quotaReductionRejected.path("msg").asText().contains("不能低于"));
+
+        assertSuccess(postJson("/api/competition/edition/2/rules", school, Map.of(
+                "crossCollegeAllowed", true,
+                "maxCompetitionsPerStudent", 0,
+                "eligibleCollegeIds", List.of(1, 2),
+                "eligibleMajors", List.of("软件工程", "计算机科学与技术"),
+                "eligibleGrades", List.of("2023"),
+                "quotas", Map.of("1", 2, "2", 5)
+        )));
+        long concurrentTeamA = insertPendingCollegeTeam("并发名额A", 1L, 1L);
+        long concurrentTeamB = insertPendingCollegeTeam("并发名额B", 3L, 1L);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Callable<JsonNode>> calls = List.of(
+                    () -> postJson("/api/team/" + concurrentTeamA + "/audit-college", college,
+                            Map.of("pass", "true", "reason", "并发通过A")),
+                    () -> postJson("/api/team/" + concurrentTeamB + "/audit-college", college,
+                            Map.of("pass", "true", "reason", "并发通过B"))
+            );
+            List<Future<JsonNode>> futures = executor.invokeAll(calls);
+            int successCount = 0;
+            int rejectedCount = 0;
+            for (Future<JsonNode> future : futures) {
+                int code = future.get().path("code").asInt();
+                if (code == 200) successCount++;
+                if (code == 400) rejectedCount++;
+            }
+            assertEquals(1, successCount);
+            assertEquals(1, rejectedCount);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        JsonNode targetedNotice = postJson("/api/notice", school, Map.of(
+                "title", "计算机学院定向通知",
+                "content", "仅计算机与信息工程学院学生可见",
+                "editionId", 2,
+                "targetCollegeIds", List.of(2),
+                "targetMajors", List.of("计算机科学与技术"),
+                "targetGrades", List.of("2023")
+        ));
+        assertSuccess(targetedNotice);
+        JsonNode student1Notices = getJson("/api/notice/list", student1);
+        JsonNode student4Notices = getJson("/api/notice/list", student4);
+        assertFalse(containsNotice(student1Notices.path("data"), "计算机学院定向通知"));
+        assertTrue(containsNotice(student4Notices.path("data"), "计算机学院定向通知"));
+
+        executeSql("UPDATE comp_edition SET register_end = DATE_ADD(CURRENT_DATE, INTERVAL 1 DAY) WHERE id = 2");
+        JsonNode firstReminderRun = postJson("/api/reminder/run", school, Map.of());
+        assertSuccess(firstReminderRun);
+        assertTrue(firstReminderRun.path("data").path("registrationDeadline").asInt() > 0);
+        JsonNode secondReminderRun = postJson("/api/reminder/run", school, Map.of());
+        assertSuccess(secondReminderRun);
+        assertEquals(0, secondReminderRun.path("data").path("registrationDeadline").asInt());
+
         JsonNode users = getJson("/api/sys/users", sysAdmin);
         assertSuccess(users);
         assertFalse(users.path("data").get(0).has("password"));
@@ -407,6 +483,13 @@ class MySQLCoreFlowIntegrationTest {
         return objectMapper.createObjectNode();
     }
 
+    private boolean containsNotice(JsonNode notices, String title) {
+        for (JsonNode notice : notices) {
+            if (title.equals(notice.path("title").asText())) return true;
+        }
+        return false;
+    }
+
     private static void initializeDatabase() throws Exception {
         Class.forName("com.mysql.cj.jdbc.Driver");
         try (Connection connection = DriverManager.getConnection(ADMIN_URL, DB_USER, DB_PASSWORD);
@@ -425,5 +508,29 @@ class MySQLCoreFlowIntegrationTest {
         return "jdbc:mysql://" + DB_HOST + ":" + DB_PORT + "/" + DATABASE
                 + "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
                 + "&allowPublicKeyRetrieval=true&useSSL=false";
+    }
+
+    private long insertPendingCollegeTeam(String name, long leaderId, long collegeId) throws Exception {
+        try (Connection connection = DriverManager.getConnection(databaseUrl(), DB_USER, DB_PASSWORD);
+             PreparedStatement statement = connection.prepareStatement(
+                     "INSERT INTO comp_team(edition_id,team_name,leader_id,college_id,status,teacher_id,teacher_confirm) "
+                             + "VALUES(2,?,?,?,'PENDING_COLLEGE',10,1)",
+                     Statement.RETURN_GENERATED_KEYS)) {
+            statement.setString(1, name);
+            statement.setLong(2, leaderId);
+            statement.setLong(3, collegeId);
+            statement.executeUpdate();
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                keys.next();
+                return keys.getLong(1);
+            }
+        }
+    }
+
+    private void executeSql(String sql) throws Exception {
+        try (Connection connection = DriverManager.getConnection(databaseUrl(), DB_USER, DB_PASSWORD);
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate(sql);
+        }
     }
 }

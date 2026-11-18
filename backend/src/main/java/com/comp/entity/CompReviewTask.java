@@ -18,5 +18,6 @@ public class CompReviewTask {
     private String status;
     private BigDecimal score;
     private String comment;
+    private LocalDateTime createTime;
     private LocalDateTime submitTime;
 }

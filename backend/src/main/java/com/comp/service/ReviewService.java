@@ -119,6 +119,7 @@ public class ReviewService {
         task.setStatus("PENDING");
         task.setScore(null);
         task.setComment(null);
+        task.setCreateTime(LocalDateTime.now());
         task.setSubmitTime(null);
         if (existing == null) reviewMapper.insert(task);
         else reviewMapper.updateById(task);

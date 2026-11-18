@@ -39,6 +39,7 @@ public class CompetitionService {
     private final CompCollegeMapper collegeMapper;
     private final CompMajorMapper majorMapper;
     private final CompUserMapper userMapper;
+    private final WorkflowService workflowService;
 
     public Result<List<Competition>> list() {
         return Result.ok(competitionMapper.selectList(new LambdaQueryWrapper<Competition>()
@@ -247,9 +248,8 @@ public class CompetitionService {
         for (String major : majors) insertScope(editionId, "MAJOR", major);
         for (String grade : grades) insertScope(editionId, "GRADE", grade);
 
-        quotaMapper.delete(new LambdaQueryWrapper<CompEditionQuota>()
-                .eq(CompEditionQuota::getEditionId, editionId));
         Object quotaValue = body.get("quotas");
+        Map<Long, Integer> quotaValues = new LinkedHashMap<>();
         if (quotaValue instanceof Map<?, ?> quotaMap) {
             for (Map.Entry<?, ?> entry : quotaMap.entrySet()) {
                 Long collegeId;
@@ -261,13 +261,27 @@ public class CompetitionService {
                 Integer quota = intValue(entry.getValue(), -1);
                 if (quota < 0) return Result.fail("学院名额不能小于 0");
                 if (collegeMapper.selectById(collegeId) == null) return Result.fail("配置名额的学院不存在");
-                CompEditionQuota row = new CompEditionQuota();
-                row.setEditionId(editionId);
-                row.setCollegeId(collegeId);
-                row.setQuota(quota);
-                quotaMapper.insert(row);
+                long used = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
+                        .eq(CompTeam::getEditionId, editionId)
+                        .eq(CompTeam::getCollegeId, collegeId)
+                        .in(CompTeam::getStatus, "APPROVED", "RECOMMENDED"));
+                if (quota < used) {
+                    return Result.fail("学院名额不能低于当前已通过数量（已用 " + used + "）");
+                }
+                quotaValues.put(collegeId, quota);
             }
         }
+        quotaMapper.delete(new LambdaQueryWrapper<CompEditionQuota>()
+                .eq(CompEditionQuota::getEditionId, editionId));
+        for (Map.Entry<Long, Integer> entry : quotaValues.entrySet()) {
+            CompEditionQuota row = new CompEditionQuota();
+            row.setEditionId(editionId);
+            row.setCollegeId(entry.getKey());
+            row.setQuota(entry.getValue());
+            quotaMapper.insert(row);
+        }
+        workflowService.record("更新参赛资格与名额", "EDITION", editionId,
+                "更新学院范围、专业、年级、跨学院、参赛上限和学院名额");
         return Result.ok("资格与名额已保存");
     }
 

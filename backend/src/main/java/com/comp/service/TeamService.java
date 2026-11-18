@@ -533,8 +533,13 @@ public class TeamService {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以推荐队伍");
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
-        if (!"APPROVED".equals(team.getStatus())) return Result.fail("仅学院已通过的队伍可以推荐");
         boolean pass = "true".equals(body.get("ok"));
+        if (pass && !"APPROVED".equals(team.getStatus())) {
+            return Result.fail("仅学院已通过且尚未推荐的队伍可以推荐");
+        }
+        if (!pass && !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) {
+            return Result.fail("当前队伍不能由学校退回");
+        }
         team.setStatus(pass ? "RECOMMENDED" : "REJECTED");
         if (!pass) team.setRejectReason("校级审核不通过：" + body.getOrDefault("reason", "请补充材料"));
         teamMapper.updateById(team);
@@ -714,10 +719,8 @@ public class TeamService {
         CompEditionQuota quota = editionQuotaMapper.selectForUpdate(
                 team.getEditionId(), team.getCollegeId());
         if (quota == null) return null;
-        long used = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
-                .eq(CompTeam::getEditionId, team.getEditionId())
-                .eq(CompTeam::getCollegeId, team.getCollegeId())
-                .in(CompTeam::getStatus, "APPROVED", "RECOMMENDED"));
+        int used = teamMapper.selectQuotaOccupyingForUpdate(
+                team.getEditionId(), team.getCollegeId()).size();
         if (used >= quota.getQuota()) {
             return "本学院推荐名额已用完（已用 " + used + " / " + quota.getQuota() + "）";
         }
