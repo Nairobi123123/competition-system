@@ -119,4 +119,11 @@ public class FundController {
     public Result<?> rejectBankInfo(@PathVariable Long id) {
         return fundService.rejectBankInfo(id);
     }
+
+    @PostMapping("/{id}/mark-paid")
+    public Result<?> markPaid(@PathVariable Long id,
+                              @RequestBody(required = false) Map<String, String> body) {
+        String paymentNote = body == null ? "" : body.get("paymentNote");
+        return fundService.markPaid(id, paymentNote);
+    }
 }

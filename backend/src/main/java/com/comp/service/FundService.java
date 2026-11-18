@@ -35,12 +35,19 @@ public class FundService {
     private final CompTeamMemberMapper memberMapper;
     private final CompEditionMapper editionMapper;
     private final CompMessageMapper messageMapper; // 🔥 补上这个注入
+    private final WorkflowService workflowService;
 
     @Transactional
     public Result<?> apply(CompFundApp app) {
         if (!UserContext.is("STUDENT", "TEACHER")) return Result.fail("仅学生或教师可以申请经费");
         if (app.getAmount() == null || app.getAmount().compareTo(java.math.BigDecimal.ZERO) <= 0) {
             return Result.fail("报销金额必须大于 0");
+        }
+        if (app.getAmount().scale() > 2) {
+            return Result.fail("报销金额最多保留两位小数");
+        }
+        if (app.getAmount().compareTo(new java.math.BigDecimal("1000000.00")) > 0) {
+            return Result.fail("单笔报销金额不能超过 100 万元");
         }
         if (app.getDescription() == null || app.getDescription().isBlank()) {
             return Result.fail("请填写费用说明");
@@ -94,6 +101,9 @@ public class FundService {
         target.setAuditNote(null);
         target.setBankName(null);
         target.setBankAccount(null);
+        target.setPaidAt(null);
+        target.setPaidBy(null);
+        target.setPaymentNote(null);
         target.setCreateTime(LocalDateTime.now());
         if (existing == null) fundMapper.insert(target);
         else fundMapper.updateById(target);
@@ -101,6 +111,8 @@ public class FundService {
         // 🔥 通知指导教师
         sendMessage(team.getTeacherId(), "新的经费报销待审批",
                 "您指导的队伍【" + team.getTeamName() + "】提交了一笔 " + target.getAmount() + " 元的报销，请及时登录系统审批。", "FUND");
+        workflowService.record("提交经费申请", "FUND", target.getId(),
+                "提交经费申请：" + target.getAmount() + " 元");
 
         return Result.ok("经费申请已提交，等待指导教师审批");
     }
@@ -141,7 +153,7 @@ public class FundService {
     @Transactional
     public Result<?> auditTeacher(Long id, boolean pass, String note) {
         if (!UserContext.is("TEACHER")) return Result.fail("无权限");
-        CompFundApp app = fundMapper.selectById(id);
+        CompFundApp app = fundMapper.selectByIdForUpdate(id);
         if (app == null || !"PENDING_TEACHER".equals(app.getStatus())) return Result.fail("状态不正确");
         CompTeam team = teamMapper.selectById(app.getTeamId());
         if (team == null || !Objects.equals(team.getTeacherId(), UserContext.userId())) {
@@ -154,6 +166,8 @@ public class FundService {
         // 🔥 通知学生
         sendMessage(app.getApplicantId(), pass ? "经费报销进度更新" : "经费报销被驳回",
                 pass ? "您的报销申请已通过【指导教师】审核，正在等待学院审核。" : "您的报销申请被指导教师驳回，原因：" + note, "FUND");
+        workflowService.record(pass ? "经费教师审核通过" : "经费教师审核驳回",
+                "FUND", id, note);
 
         return Result.ok(pass ? "已通过，进入学院审核" : "已驳回");
     }
@@ -191,7 +205,7 @@ public class FundService {
     @Transactional
     public Result<?> auditCollege(Long id, boolean pass, String note) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("无权限");
-        CompFundApp app = fundMapper.selectById(id);
+        CompFundApp app = fundMapper.selectByIdForUpdate(id);
         if (app == null || !"PENDING_COLLEGE".equals(app.getStatus())) return Result.fail("状态不正确");
         CompUser admin = userMapper.selectById(UserContext.userId());
         CompTeam team = teamMapper.selectById(app.getTeamId());
@@ -205,6 +219,8 @@ public class FundService {
         // 🔥 通知学生
         sendMessage(app.getApplicantId(), pass ? "经费报销进度更新" : "经费报销被驳回",
                 pass ? "您的报销申请已通过【学院】审核，正在等待学校财务终审。" : "您的报销申请被学院驳回，原因：" + note, "FUND");
+        workflowService.record(pass ? "经费学院审核通过" : "经费学院审核驳回",
+                "FUND", id, note);
 
         return Result.ok(pass ? "已通过，进入学校终审" : "已驳回");
     }
@@ -230,7 +246,7 @@ public class FundService {
     @Transactional
     public Result<?> auditSchool(Long id, boolean pass, String note) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("无权限");
-        CompFundApp app = fundMapper.selectById(id);
+        CompFundApp app = fundMapper.selectByIdForUpdate(id);
         if (app == null || !"PENDING_SCHOOL".equals(app.getStatus())) return Result.fail("状态不正确");
 
         if (pass) {
@@ -239,14 +255,11 @@ public class FundService {
             CompEdition edition = editionMapper.selectByIdForUpdate(team.getEditionId());
             java.math.BigDecimal budget = (edition != null && edition.getBudget() != null) ? edition.getBudget() : new java.math.BigDecimal("10000.00");
 
-            List<CompFundApp> approvedList = fundMapper.selectList(new LambdaQueryWrapper<CompFundApp>()
-                    .eq(CompFundApp::getStatus, "APPROVED"));
+            List<CompFundApp> approvedList =
+                    fundMapper.selectBudgetOccupyingForEditionForUpdate(team.getEditionId());
             java.math.BigDecimal alreadyUsed = java.math.BigDecimal.ZERO;
             for (CompFundApp a : approvedList) {
-                CompTeam t = teamMapper.selectById(a.getTeamId());
-                if (t != null && Objects.equals(t.getEditionId(), team.getEditionId())) {
-                    alreadyUsed = alreadyUsed.add(a.getAmount());
-                }
+                alreadyUsed = alreadyUsed.add(a.getAmount());
             }
 
             java.math.BigDecimal currentTotal = alreadyUsed.add(app.getAmount());
@@ -261,13 +274,42 @@ public class FundService {
         // 🔥 通知学生
         sendMessage(app.getApplicantId(), pass ? "经费报销已通过终审" : "经费报销被驳回",
                 pass ? "您的报销申请已通过【学校】终审！请尽快前往经费报销页面，填写您的打款银行账户。" : "您的报销申请被学校驳回，原因：" + note, "FUND");
+        workflowService.record(pass ? "经费学校终审通过" : "经费学校终审驳回",
+                "FUND", id, note);
 
         return Result.ok(pass ? "终审已通过，财务可打款" : "已驳回");
     }
 
     @Transactional
+    public Result<?> markPaid(Long id, String paymentNote) {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("无权限");
+        CompFundApp app = fundMapper.selectByIdForUpdate(id);
+        if (app == null || !"APPROVED".equals(app.getStatus())) {
+            return Result.fail("只有待打款的经费记录可以标记支付");
+        }
+        if (app.getBankName() == null || app.getBankName().isBlank()
+                || app.getBankAccount() == null || app.getBankAccount().isBlank()) {
+            return Result.fail("申请人尚未填写完整的打款账户");
+        }
+        String normalizedNote = paymentNote == null ? "" : paymentNote.trim();
+        if (normalizedNote.length() > 255) {
+            return Result.fail("支付备注不能超过 255 个字符");
+        }
+        app.setStatus("PAID");
+        app.setPaidAt(LocalDateTime.now());
+        app.setPaidBy(UserContext.userId());
+        app.setPaymentNote(normalizedNote.isBlank() ? "模拟打款完成" : normalizedNote);
+        fundMapper.updateById(app);
+        sendMessage(app.getApplicantId(), "经费已完成打款",
+                "您的经费申请已完成打款，支付备注：" + app.getPaymentNote(), "FUND");
+        workflowService.record("经费模拟打款完成", "FUND", id,
+                "模拟支付 " + app.getAmount() + " 元；" + app.getPaymentNote());
+        return Result.ok("已标记为支付完成");
+    }
+
+    @Transactional
     public Result<?> updateBankInfo(Long id, String bankName, String bankAccount) {
-        CompFundApp app = fundMapper.selectById(id);
+        CompFundApp app = fundMapper.selectByIdForUpdate(id);
         if (app == null) return Result.fail("记录不存在");
         if (!Objects.equals(app.getApplicantId(), UserContext.userId())) return Result.fail("只能修改自己的申请");
         if (!"APPROVED".equals(app.getStatus())) return Result.fail("只有在学校终审通过后才能填写账户");
@@ -291,7 +333,7 @@ public class FundService {
     public Result<List<Map<String, Object>>> approvedList() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("无权限");
         List<CompFundApp> list = fundMapper.selectList(new LambdaQueryWrapper<CompFundApp>()
-                .eq(CompFundApp::getStatus, "APPROVED")
+                .in(CompFundApp::getStatus, "APPROVED", "PAID")
                 .orderByDesc(CompFundApp::getId));
         return Result.ok(list.stream().map(this::buildFundMap).collect(Collectors.toList()));
     }
@@ -300,7 +342,7 @@ public class FundService {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("无权限");
         Page<CompFundApp> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
         fundMapper.selectPage(paging, new LambdaQueryWrapper<CompFundApp>()
-                .eq(CompFundApp::getStatus, "APPROVED")
+                .in(CompFundApp::getStatus, "APPROVED", "PAID")
                 .orderByDesc(CompFundApp::getId));
         return Result.ok(PageResult.of(
                 paging.getRecords().stream().map(this::buildFundMap).toList(), paging));
@@ -318,6 +360,9 @@ public class FundService {
         row.put("createTime", app.getCreateTime());
         row.put("bankName", app.getBankName());
         row.put("bankAccount", app.getBankAccount());
+        row.put("paidAt", app.getPaidAt());
+        row.put("paidBy", app.getPaidBy());
+        row.put("paymentNote", app.getPaymentNote());
         row.put("auditNote", app.getAuditNote()); // 🔥 把备注也传给前端（用于前端判断是否被打回）
 
         CompTeam team = teamMapper.selectById(app.getTeamId());
@@ -345,7 +390,7 @@ public class FundService {
     @Transactional
     public Result<?> rejectBankInfo(Long id) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("无权限");
-        CompFundApp app = fundMapper.selectById(id);
+        CompFundApp app = fundMapper.selectByIdForUpdate(id);
         if (app == null || !"APPROVED".equals(app.getStatus())) return Result.fail("状态不正确");
 
         app.setBankName(null);
@@ -356,6 +401,8 @@ public class FundService {
         // 🔥 通知学生
         sendMessage(app.getApplicantId(), "打款账户被退回",
                 "财务核验发现您的银行卡信息有误，已打回。请重新进入经费报销页面填写。", "FUND");
+        workflowService.record("经费打款账户退回", "FUND", id,
+                "打款账户信息有误，退回重填");
 
         return Result.ok("已打回，学生将收到通知并重新填写");
     }

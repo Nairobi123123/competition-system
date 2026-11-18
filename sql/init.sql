@@ -328,10 +328,13 @@ CREATE TABLE comp_fund_app (
                                amount          DECIMAL(10,2) NOT NULL COMMENT '申请金额',
                                description     VARCHAR(255) COMMENT '费用明细说明',
                                invoice_path    VARCHAR(512) COMMENT '发票/凭证图片路径',
-                               status          VARCHAR(32) DEFAULT 'PENDING_TEACHER' COMMENT 'PENDING_TEACHER/PENDING_COLLEGE/PENDING_SCHOOL/APPROVED/REJECTED',
+                               status          VARCHAR(32) DEFAULT 'PENDING_TEACHER' COMMENT 'PENDING_TEACHER/PENDING_COLLEGE/PENDING_SCHOOL/APPROVED/REJECTED/PAID',
                                audit_note      VARCHAR(255) COMMENT '审批意见/驳回原因',
                                bank_name       VARCHAR(64) COMMENT '开户行',          -- 🔥 新增
                                bank_account    VARCHAR(64) COMMENT '银行卡号',        -- 🔥 新增
+                               paid_at         DATETIME COMMENT '模拟打款完成时间',
+                               paid_by         BIGINT COMMENT '模拟打款操作人',
+                               payment_note    VARCHAR(255) COMMENT '支付批次或备注',
                                create_time     DATETIME DEFAULT CURRENT_TIMESTAMP,
                                UNIQUE KEY uk_fund_invoice (invoice_path),
                                KEY idx_fund_status (status, id)

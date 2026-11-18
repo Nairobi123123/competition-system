@@ -3,7 +3,7 @@
     <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
       <div>
         <h3 style="margin:0">财务打款总表</h3>
-        <p class="panel-tip" style="margin:0;">学校终审通过后的全部经费，学生填写账户后即可导出打款。</p>
+        <p class="panel-tip" style="margin:0;">当前为模拟支付闭环：填写账户后可标记为已支付，并保留支付时间和操作备注。</p>
       </div>
 
       <div style="display:flex; gap:10px;">
@@ -26,7 +26,7 @@
       <div class="stat">
         <div class="ic ic-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg></div>
         <div>
-          <div class="num">{{ filteredList.length }}</div>
+          <div class="num">{{ pendingList.length }}</div>
           <div class="lbl">待打款人数/队伍数</div>
         </div>
       </div>
@@ -55,8 +55,8 @@
         <td>{{ f.bankName || '-' }}</td>
         <td>{{ f.bankAccount || '-' }}</td>
         <td>
-          <!-- 如果备注里有打回字样，显示红色打回 -->
-          <span v-if="f.auditNote && f.auditNote.includes('打回')" style="color:#F56C6C">已打回重填</span>
+          <span v-if="f.status === 'PAID'" style="color:var(--ok)">已支付</span>
+          <span v-else-if="f.auditNote && f.auditNote.includes('打回')" style="color:#F56C6C">已打回重填</span>
           <!-- 如果没账户，等待填写 -->
           <span v-else-if="!f.bankAccount" style="color:#F56C6C">等待学生填账户</span>
           <!-- 有账户，待打款 -->
@@ -64,7 +64,14 @@
         </td>
         <td class="row-act">
           <button
-              v-if="f.bankAccount"
+              v-if="f.status === 'APPROVED' && f.bankAccount"
+              class="btn btn-sm btn-teal"
+              @click="markPaid(f)"
+          >
+            模拟完成打款
+          </button>
+          <button
+              v-if="f.status === 'APPROVED' && f.bankAccount"
               class="btn btn-sm btn-red"
               @click="rejectBank(f)"
           >
@@ -106,8 +113,12 @@ const filteredList = computed(() => {
   return list.value.filter(f => f.editionName === selectedComp.value)
 })
 
+const pendingList = computed(() => {
+  return filteredList.value.filter(f => f.status === 'APPROVED')
+})
+
 const totalAmount = computed(() => {
-  return filteredList.value.reduce((sum, item) => sum + Number(item.amount || 0), 0).toFixed(2)
+  return pendingList.value.reduce((sum, item) => sum + Number(item.amount || 0), 0).toFixed(2)
 })
 
 onMounted(load)
@@ -122,7 +133,7 @@ function exportExcel() {
   let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
   csvContent += "赛事名称,所属队伍,申请人,报销金额,开户行,银行卡号\n";
 
-  filteredList.value.forEach(f => {
+  pendingList.value.forEach(f => {
     csvContent += `${f.editionName || ''},${f.teamName},${f.applicantName || ''},${f.amount},${f.bankName || ''},${f.bankAccount || ''}\n`;
   });
 
@@ -137,6 +148,17 @@ function exportExcel() {
   link.click();
   document.body.removeChild(link);
 }
+
+async function markPaid(f) {
+  const paymentNote = prompt(
+    `确认模拟完成【${f.teamName}】的 ${f.amount} 元打款？可填写支付备注：`,
+    '模拟打款完成'
+  )
+  if (paymentNote === null) return
+  await api.post(`/fund/${f.id}/mark-paid`, { paymentNote })
+  load()
+}
+
 async function rejectBank(f) {
   if (!confirm(`确定要打回【${f.teamName}】的打款账户吗？打回后学生需要重新填写。`)) return;
 

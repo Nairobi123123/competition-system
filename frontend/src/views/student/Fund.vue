@@ -203,13 +203,14 @@ function statusText(status) {
     PENDING_TEACHER: '待教师审核',
     PENDING_COLLEGE: '待学院审核',
     PENDING_SCHOOL: '待学校审核',
-    APPROVED: '已通过',
+    APPROVED: '待打款',
+    PAID: '已支付',
     REJECTED: '已驳回'
   }[status] || status
 }
 
 function statusCls(status) {
-  if (status === 'APPROVED') return 'st-pass'
+  if (status === 'APPROVED' || status === 'PAID') return 'st-pass'
   if (status === 'REJECTED') return 'st-reject'
   return 'st-pending'
 }

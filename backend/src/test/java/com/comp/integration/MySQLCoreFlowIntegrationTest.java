@@ -289,6 +289,19 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals(1, fundsAfterRetry.path("data").size());
         assertEquals(fundId, fundsAfterRetry.path("data").get(0).path("id").asLong());
         assertEquals("PENDING_TEACHER", fundsAfterRetry.path("data").get(0).path("status").asText());
+        assertSuccess(postJson("/api/fund/" + fundId + "/audit-teacher", teacher,
+                Map.of("pass", "true", "note", "教师通过")));
+        assertSuccess(postJson("/api/fund/" + fundId + "/audit-college", college,
+                Map.of("pass", "true", "note", "学院通过")));
+        assertSuccess(postJson("/api/fund/" + fundId + "/audit-school", school,
+                Map.of("pass", "true", "note", "学校通过")));
+        assertSuccess(postJson("/api/fund/" + fundId + "/bank-info", student1,
+                Map.of("bankName", "中国工商银行", "bankAccount", "6222020202020202")));
+        assertSuccess(postJson("/api/fund/" + fundId + "/mark-paid", school,
+                Map.of("paymentNote", "集成测试模拟支付")));
+        JsonNode paidFunds = getJson("/api/fund/my", student1);
+        assertEquals("PAID", paidFunds.path("data").get(0).path("status").asText());
+        assertFalse(paidFunds.path("data").get(0).path("paidAt").asText().isBlank());
 
         JsonNode secondTeamCreated = postJson("/api/team", student3, Map.of(
                 "editionId", 2,

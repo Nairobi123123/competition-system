@@ -25,6 +25,9 @@ public class CompFundApp {
     private LocalDateTime createTime;
     private String bankName;
     private String bankAccount;
+    private LocalDateTime paidAt;
+    private Long paidBy;
+    private String paymentNote;
     @TableField(exist = false)
     private String applicantName;
 }

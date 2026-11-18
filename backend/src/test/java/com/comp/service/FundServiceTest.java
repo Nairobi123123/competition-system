@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,6 +41,8 @@ class FundServiceTest {
     private CompEditionMapper editionMapper;
     @Mock
     private CompMessageMapper messageMapper;
+    @Mock
+    private WorkflowService workflowService;
     @InjectMocks
     private FundService service;
 
@@ -91,6 +94,29 @@ class FundServiceTest {
         assertEquals("PENDING_TEACHER", existing.getStatus());
         verify(fundMapper).updateById(existing);
         verify(fundMapper, never()).insert(any());
+    }
+
+    @Test
+    void schoolAdminCanCompleteSimulatedPayment() {
+        UserContext.set(new UserContext.LoginUser(
+                30L, "s001", "学校管理员", "SCHOOL_ADMIN", null));
+        CompFundApp app = validApplication();
+        app.setId(8L);
+        app.setStatus("APPROVED");
+        app.setBankName("中国工商银行");
+        app.setBankAccount("6222020202020202");
+        when(fundMapper.selectByIdForUpdate(8L)).thenReturn(app);
+
+        Result<?> result = service.markPaid(8L, "测试批次");
+
+        assertEquals(200, result.getCode());
+        assertEquals("PAID", app.getStatus());
+        assertEquals(30L, app.getPaidBy());
+        assertEquals("测试批次", app.getPaymentNote());
+        assertTrue(app.getPaidAt() != null);
+        verify(fundMapper).updateById(app);
+        verify(workflowService).record("经费模拟打款完成", "FUND", 8L,
+                "模拟支付 120.00 元；测试批次");
     }
 
     private CompFundApp validApplication() {
