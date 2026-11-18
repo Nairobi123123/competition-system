@@ -5,6 +5,7 @@
         <div class="tab" :class="{ on: activeTab === 'recommend' }" @click="activeTab = 'recommend'">报名推荐</div>
         <div class="tab" :class="{ on: activeTab === 'assign' }" @click="activeTab = 'assign'">评审任务分配</div>
         <div class="tab" :class="{ on: activeTab === 'award' }" @click="activeTab = 'award'">获奖登记</div>
+        <button class="btn btn-sm btn-ghost" style="margin-left:auto" @click="loadAll">刷新数据</button>
       </div>
     </div>
 

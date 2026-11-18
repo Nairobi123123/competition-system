@@ -9,6 +9,7 @@
 
         <!-- 🔥 级联筛选 -->
         <div style="display: flex; gap: 10px; align-items: center;">
+          <button class="btn btn-ghost" @click="load">刷新待办</button>
           <!-- 1. 竞赛库下拉 -->
           <el-select
               v-model="selectedCompId"
