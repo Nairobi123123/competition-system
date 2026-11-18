@@ -40,15 +40,15 @@ const routes = [
       { path: 'school/fund', meta: { title: '经费终审' }, component: () => import('../views/school/FundAudit.vue') },
       { path: 'school/fund-pay', meta: { title: '财务打款结算' }, component: () => import('../views/school/FundPay.vue') },
       { path: 'school/stats', meta: { title: '数据大屏' }, component: () => import('../views/school/Stats.vue') },
-      { path: 'school/config', meta: { title: '规则与流程配置' }, component: () => import('../views/school/Config.vue') },
+      { path: 'school/config', meta: { title: '规则与流程说明' }, component: () => import('../views/school/Config.vue') },
       // ===== 评审专家 =====
       { path: 'expert/tasks', meta: { title: '评审任务' }, component: () => import('../views/expert/Tasks.vue') },
       // ===== 系统管理员 =====
       { path: 'sys/dashboard', meta: { title: '工作台' }, component: () => import('../views/sys/Dashboard.vue') },
       { path: 'sys/org', meta: { title: '组织架构与账号' }, component: () => import('../views/sys/Org.vue') },
-      { path: 'sys/roles', meta: { title: '角色与权限' }, component: () => import('../views/sys/Roles.vue') },
-      { path: 'sys/dict', meta: { title: '数据字典' }, component: () => import('../views/sys/Dict.vue') },
-      { path: 'sys/flow', meta: { title: '工作流配置' }, component: () => import('../views/sys/Flow.vue') },
+      { path: 'sys/roles', meta: { title: '角色权限说明' }, component: () => import('../views/sys/Roles.vue') },
+      { path: 'sys/dict', meta: { title: '数据字典说明' }, component: () => import('../views/sys/Dict.vue') },
+      { path: 'sys/flow', meta: { title: '工作流说明' }, component: () => import('../views/sys/Flow.vue') },
       { path: 'sys/logs', meta: { title: '操作日志' }, component: () => import('../views/sys/Logs.vue') },
     ]
   },

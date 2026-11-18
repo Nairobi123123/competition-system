@@ -18,5 +18,10 @@ public class UserContext {
     public static void clear() { HOLDER.remove(); }
 
     public record LoginUser(Long userId, String username, String realName,
-                           String userType, Long collegeId) {}
+                           String userType, Long collegeId, String ip) {
+        public LoginUser(Long userId, String username, String realName,
+                         String userType, Long collegeId) {
+            this(userId, username, realName, userType, collegeId, null);
+        }
+    }
 }

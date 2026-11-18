@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="panel">
-      <h3>工作流配置（审批层级在线配置）</h3>
+      <h3>审批流程说明（当前为固定状态机）</h3>
       <table class="tbl">
         <thead><tr><th>流程</th><th>审批层级</th><th>办理时限</th></tr></thead>
         <tbody>

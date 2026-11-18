@@ -60,7 +60,7 @@
         <tbody>
         <tr v-for="item in apps" :key="item.id">
           <!-- 🔥 修复：调用 parseNote 来美化显示比赛名和时间 -->
-          <td>{{ item.compName || parseNote(item.auditNote) }}</td>
+          <td>{{ item.compName || item.externalCompetition || parseNote(item.auditNote) }}</td>
           <td><b>{{ item.creditApply }}</b></td>
           <td><span class="badge" :class="statusInfo(item.status).cls">{{ statusInfo(item.status).text }}</span></td>
           <td>{{ fmtTime(item.createTime) }}</td>

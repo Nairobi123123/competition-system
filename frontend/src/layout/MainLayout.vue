@@ -122,7 +122,7 @@ const roleMap = {
       { path: '/school/fund', label: '经费终审', icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>' },
       { path: '/school/fund-pay', label: '财务打款结算', icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>' },
       { path: '/school/stats', label: '数据大屏', icon: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>' },
-      { path: '/school/config', label: '规则与流程配置', icon: '<path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5h.1a1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>' },
+      { path: '/school/config', label: '规则与流程说明', icon: '<path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5h.1a1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>' },
     ]
   },
   EXPERT: {
@@ -136,9 +136,9 @@ const roleMap = {
     menus: [
       { path: '/sys/dashboard', label: '工作台', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
       { path: '/sys/org', label: '组织架构与账号', icon: '<path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 10h.01M15 10h.01M12 13h.01"/>' },
-      { path: '/sys/roles', label: '角色与权限', icon: '<path d="M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2M13 7a4 4 0 11-8 0 4 4 0 018 0zM21 21v-2a4 4 0 00-3-3.87M15 3.13a4 4 0 010 7.75"/>' },
-      { path: '/sys/dict', label: '数据字典', icon: '<path d="M4 6h16M4 12h16M4 18h10"/>' },
-      { path: '/sys/flow', label: '工作流配置', icon: '<path d="M3 5h18M3 12h18M3 19h18M6 5v2M12 12v2M15 19v2"/>' },
+      { path: '/sys/roles', label: '角色权限说明', icon: '<path d="M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2M13 7a4 4 0 11-8 0 4 4 0 018 0zM21 21v-2a4 4 0 00-3-3.87M15 3.13a4 4 0 010 7.75"/>' },
+      { path: '/sys/dict', label: '数据字典说明', icon: '<path d="M4 6h16M4 12h16M4 18h10"/>' },
+      { path: '/sys/flow', label: '工作流说明', icon: '<path d="M3 5h18M3 12h18M3 19h18M6 5v2M12 12v2M15 19v2"/>' },
       { path: '/sys/logs', label: '操作日志', icon: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>' },
     ]
   },
@@ -157,9 +157,13 @@ const menus = computed(() => {
 const pageTitle = computed(() => route.meta.title || '工作台')
 const avatarChar = computed(() => (user.realName || '用').charAt(0))
 const userSub = computed(() => {
-  if (user.userType === 'STUDENT') return '软件学院 · 学生'
-  if (user.userType === 'TEACHER') return '软件工程系'
-  if (user.userType === 'COLLEGE_ADMIN') return '学院教学办'
+  if (user.userType === 'STUDENT') {
+    return [user.collegeName || '所属学院', user.major || '学生'].join(' · ')
+  }
+  if (user.userType === 'TEACHER') {
+    return [user.collegeName || '所属学院', '指导教师'].join(' · ')
+  }
+  if (user.userType === 'COLLEGE_ADMIN') return user.collegeName || '学院教学办'
   if (user.userType === 'SCHOOL_ADMIN') return '校竞赛管理中心'
   if (user.userType === 'EXPERT') return '评审专家'
   if (user.userType === 'SYS_ADMIN') return '平台运维中心'

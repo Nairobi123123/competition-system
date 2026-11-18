@@ -130,23 +130,40 @@ async function load() {
 }
 
 function exportExcel() {
-  let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
-  csvContent += "赛事名称,所属队伍,申请人,报销金额,开户行,银行卡号\n";
+  let csvContent = '\uFEFF'
+  csvContent += ['赛事名称', '所属队伍', '申请人', '报销金额', '开户行', '银行卡号']
+    .map(csvValue).join(',') + '\r\n'
 
   pendingList.value.forEach(f => {
-    csvContent += `${f.editionName || ''},${f.teamName},${f.applicantName || ''},${f.amount},${f.bankName || ''},${f.bankAccount || ''}\n`;
+    csvContent += [
+      f.editionName || '',
+      f.teamName,
+      f.applicantName || '',
+      f.amount,
+      f.bankName || '',
+      f.bankAccount || ''
+    ].map(csvValue).join(',') + '\r\n'
   });
 
-  csvContent += `合计,,,,,,\n`;
-  csvContent += `总金额,${totalAmount.value},,,,,\n`;
+  csvContent += ['合计', '', '', '', '', ''].map(csvValue).join(',') + '\r\n'
+  csvContent += ['总金额', totalAmount.value, '', '', '', ''].map(csvValue).join(',') + '\r\n'
 
-  const encodedUri = encodeURI(csvContent);
-  const link = document.createElement("a");
-  link.setAttribute("href", encodedUri);
-  link.setAttribute("download", "竞赛经费打款表.csv");
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = '竞赛经费打款表.csv'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function csvValue(value) {
+  let text = value == null ? '' : String(value)
+  const trimmed = text.trimStart()
+  if (/^[=+\-@\t\r]/.test(trimmed)) text = `'${text}`
+  return `"${text.replaceAll('"', '""')}"`
 }
 
 async function markPaid(f) {

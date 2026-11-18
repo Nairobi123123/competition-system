@@ -53,9 +53,9 @@
         <div class="row"><span class="k">申请学分</span><b style="color:var(--accent)">{{ currentItem.creditApply }} 分</b></div>
 
         <template v-if="!currentItem.teamName">
-          <div class="row"><span class="k">比赛信息</span><b>{{ parseNote(currentItem.auditNote).name }}</b></div>
-          <div class="row"><span class="k">获奖等级</span><b>{{ parseNote(currentItem.auditNote).level }}</b></div>
-          <div class="row"><span class="k">获证时间</span><b>{{ parseNote(currentItem.auditNote).date }}</b></div>
+          <div class="row"><span class="k">比赛信息</span><b>{{ creditMeta(currentItem).name }}</b></div>
+          <div class="row"><span class="k">获奖等级</span><b>{{ creditMeta(currentItem).level }}</b></div>
+          <div class="row"><span class="k">获证时间</span><b>{{ creditMeta(currentItem).date }}</b></div>
         </template>
         <template v-else>
           <div class="row"><span class="k">关联队伍</span><b>{{ currentItem.teamName }}</b></div>
@@ -123,6 +123,15 @@ function parseNote(note) {
     }
   }
   return { name: note, level: '-', date: '-' }
+}
+
+function creditMeta(item) {
+  const legacy = parseNote(item?.auditNote)
+  return {
+    name: item?.externalCompetition || legacy.name,
+    level: item?.externalAwardLevel || legacy.level,
+    date: item?.certificateDate || legacy.date
+  }
 }
 
 async function audit(c, pass) {

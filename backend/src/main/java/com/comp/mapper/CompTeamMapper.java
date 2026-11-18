@@ -14,6 +14,6 @@ public interface CompTeamMapper extends BaseMapper<CompTeam> {
     @Select("SELECT * FROM comp_team WHERE edition_id = #{editionId} "
             + "AND college_id = #{collegeId} "
             + "AND status IN ('APPROVED', 'RECOMMENDED') FOR UPDATE")
-    List<CompTeam> selectQuotaOccupyingForUpdate(@Param("editionId") Long editionId,
-                                                @Param("collegeId") Long collegeId);
+    List<CompTeam> selectQuotaOccupying(@Param("editionId") Long editionId,
+                                        @Param("collegeId") Long collegeId);
 }

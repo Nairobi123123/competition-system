@@ -567,6 +567,11 @@ public class TeamService {
     @Transactional
     public Result<?> recommend(Long teamId, Map<String, String> body) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以推荐队伍");
+        CompTeam snapshot = teamMapper.selectById(teamId);
+        if (snapshot == null) return Result.fail("队伍不存在");
+        if (editionMapper.selectByIdForUpdate(snapshot.getEditionId()) == null) {
+            return Result.fail("竞赛届次不存在");
+        }
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         boolean pass = "true".equals(body.get("ok"));
@@ -593,6 +598,11 @@ public class TeamService {
     @Transactional
     public Result<?> auditCollege(Long teamId, Map<String, String> body) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核报名");
+        CompTeam snapshot = teamMapper.selectById(teamId);
+        if (snapshot == null) return Result.fail("队伍不存在");
+        if (editionMapper.selectByIdForUpdate(snapshot.getEditionId()) == null) {
+            return Result.fail("竞赛届次不存在");
+        }
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         CompUser admin = userMapper.selectById(UserContext.userId());
@@ -762,7 +772,8 @@ public class TeamService {
                 team.getEditionId(), team.getRuleVersionId());
         Integer quotaLimit = rule.quotas().get(team.getCollegeId());
         if (quotaLimit == null) return null;
-        int used = teamMapper.selectQuotaOccupyingForUpdate(
+        editionMapper.selectByIdForUpdate(team.getEditionId());
+        int used = teamMapper.selectQuotaOccupying(
                 team.getEditionId(), team.getCollegeId()).size();
         if (used >= quotaLimit) {
             return "本学院推荐名额已用完（已用 " + used + " / " + quotaLimit + "）";
@@ -946,6 +957,42 @@ public class TeamService {
     }
 
     private List<Map<String, Object>> teamWithNames(List<CompTeam> teams) {
+        if (teams.isEmpty()) return List.of();
+        Set<Long> userIds = new HashSet<>();
+        Set<Long> editionIds = new HashSet<>();
+        for (CompTeam team : teams) {
+            userIds.add(team.getLeaderId());
+            if (team.getTeacherId() != null) userIds.add(team.getTeacherId());
+            editionIds.add(team.getEditionId());
+        }
+        Map<Long, CompUser> users = userMapper.selectBatchIds(userIds).stream()
+                .collect(Collectors.toMap(CompUser::getId, item -> item));
+        Map<Long, CompEdition> editions = editionMapper.selectBatchIds(editionIds).stream()
+                .collect(Collectors.toMap(CompEdition::getId, item -> item));
+        Set<Long> competitionIds = editions.values().stream()
+                .map(CompEdition::getCompetitionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, Competition> competitions = competitionIds.isEmpty() ? Map.of()
+                : competitionMapper.selectBatchIds(competitionIds).stream()
+                .collect(Collectors.toMap(Competition::getId, item -> item));
+        List<Long> teamIds = teams.stream().map(CompTeam::getId).toList();
+        List<CompTeamMember> allMembers = memberMapper.selectList(
+                new LambdaQueryWrapper<CompTeamMember>()
+                        .in(CompTeamMember::getTeamId, teamIds)
+                        .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED")
+                        .orderByAsc(CompTeamMember::getMemberRank)
+                        .orderByAsc(CompTeamMember::getId));
+        Set<Long> memberUserIds = allMembers.stream().map(CompTeamMember::getUserId)
+                .collect(Collectors.toSet());
+        if (!memberUserIds.isEmpty()) {
+            users.putAll(userMapper.selectBatchIds(memberUserIds).stream()
+                    .collect(Collectors.toMap(CompUser::getId, item -> item)));
+        }
+        Map<Long, List<CompTeamMember>> membersByTeam = allMembers.stream()
+                .collect(Collectors.groupingBy(CompTeamMember::getTeamId,
+                        LinkedHashMap::new, Collectors.toList()));
+        Map<Long, CompUser> userMap = users;
         return teams.stream().map(team -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", team.getId());
@@ -953,37 +1000,30 @@ public class TeamService {
             row.put("status", team.getStatus());
             row.put("createTime", team.getCreateTime());
 
-            CompUser leader = userMapper.selectById(team.getLeaderId());
+            CompUser leader = userMap.get(team.getLeaderId());
             row.put("leaderName", leader == null ? "" : leader.getRealName());
             row.put("leaderUsername", leader == null ? "" : leader.getUsername());
 
             if (team.getTeacherId() != null) {
-                CompUser teacher = userMapper.selectById(team.getTeacherId());
+                CompUser teacher = userMap.get(team.getTeacherId());
                 row.put("teacherName", teacher == null ? "" : teacher.getRealName());
             }
 
-            // 核心：塞入届次和竞赛信息
-            CompEdition edition = editionMapper.selectById(team.getEditionId());
+            CompEdition edition = editions.get(team.getEditionId());
             if (edition != null) {
                 row.put("editionName", edition.getEditionName());
                 row.put("competitionId", edition.getCompetitionId());
                 row.put("editionId", edition.getId());
-                Competition comp = competitionMapper.selectById(edition.getCompetitionId());
+                Competition comp = competitions.get(edition.getCompetitionId());
                 if (comp != null) {
                     row.put("competitionName", comp.getName());
                 }
             }
 
-            // 🔥 核心：塞入队员名单
-            List<CompTeamMember> members = memberMapper.selectList(
-                    new LambdaQueryWrapper<CompTeamMember>()
-                            .eq(CompTeamMember::getTeamId, team.getId())
-                            .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED")
-                            .orderByAsc(CompTeamMember::getMemberRank)
-                            .orderByAsc(CompTeamMember::getId));
+            List<CompTeamMember> members = membersByTeam.getOrDefault(team.getId(), List.of());
             List<Map<String, Object>> memberList = members.stream().map(m -> {
                 Map<String, Object> mInfo = new LinkedHashMap<>();
-                CompUser user = userMapper.selectById(m.getUserId());
+                CompUser user = userMap.get(m.getUserId());
                 if (user != null) {
                     mInfo.put("realName", user.getRealName());
                     mInfo.put("username", user.getUsername());

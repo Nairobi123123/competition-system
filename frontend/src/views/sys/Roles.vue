@@ -1,8 +1,8 @@
 <template>
   <div>
     <div class="panel">
-      <h3>角色与功能权限（RBAC）</h3>
-      <p style="color:var(--ink-2);font-size:13px;margin-bottom:12px">数据权限：按学校—学院—专业—班级行级隔离；评审阶段对专家隐去他人评分并执行回避。</p>
+      <h3>角色与数据权限说明</h3>
+      <p style="color:var(--ink-2);font-size:13px;margin-bottom:12px">当前版本使用固定六角色；数据权限按学校—学院—专业—班级隔离，评审专家只能查看本人任务和本人评分。</p>
       <table class="tbl">
         <thead><tr><th>角色</th><th>数据可见范围</th><th>典型权限</th></tr></thead>
         <tbody>

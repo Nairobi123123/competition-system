@@ -57,6 +57,12 @@ mysql -u root -p < sql/migrations/2026-11-16_multi_expert_review.sql
 mysql -u root -p < sql/migrations/2026-11-16_eligibility_quota.sql
 mysql -u root -p < sql/migrations/2026-11-16_notifications_reminders.sql
 mysql -u root -p < sql/migrations/2026-11-18_rule_versions.sql
+mysql -u root -p < sql/migrations/2026-11-18_full_rule_snapshot.sql
+mysql -u root -p < sql/migrations/2026-11-18_fund_payment.sql
+mysql -u root -p < sql/migrations/2026-11-18_status_timestamps.sql
+mysql -u root -p < sql/migrations/2026-11-18_auth_hardening.sql
+mysql -u root -p < sql/migrations/2026-11-18_credit_external_fields.sql
+mysql -u root -p < sql/migrations/2026-11-18_integrity_constraints.sql
 ```
 
 ## 启动前端
@@ -93,12 +99,18 @@ npm run build
 
 ## 安全说明
 
-- 初始化账号使用 BCrypt 哈希保存，测试密码仍为 `1234`。
+- 初始化账号使用 BCrypt 哈希保存，开发种子密码仍为 `1234`，正式上线前必须逐个改密。
 - 登录认证使用 JWT。
-- 生产环境必须设置 `JWT_SECRET` 和 `CORS_ALLOWED_ORIGINS`。
+- 修改密码或管理员重置密码后，之前签发的 JWT 会立即失效。
+- 连续 5 次登录失败会锁定该账号与来源 IP 组合 15 分钟。
+- 管理员新建或重置账号时会生成一次性临时密码，不再统一重置为 `1234`。
+- 生产环境使用 `SPRING_PROFILES_ACTIVE=prod`，并必须提供 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`JWT_SECRET`、`UPLOAD_DIR`、`CORS_ALLOWED_ORIGINS`；缺少任何一项都会拒绝启动。
 - 作品、证书和发票必须通过鉴权文件接口访问，不再公开映射 `/uploads/**`。
-- 对外部署前必须修改默认 JWT 密钥和测试账号密码。
+- 测试账号快捷填充只在开发服务器显示，生产构建不包含种子账号；自动登录调试页已删除。
+- 经费支付当前为模拟支付：财务人员人工标记 `PAID`，不调用银行接口。
 - 不应将本地日志、上传附件、`.idea`、`node_modules` 或 `target` 放入交付包。
+
+完整修复记录见 `docs/安全与一致性修复说明-2026-11-18.md`。
 
 ## 测试
 

@@ -22,6 +22,7 @@ public class WorkflowService {
         log.setBizType(bizType);
         log.setBizId(bizId);
         log.setDetail(detail);
+        log.setIp(UserContext.get() == null ? null : UserContext.get().ip());
         logMapper.insert(log);
     }
 

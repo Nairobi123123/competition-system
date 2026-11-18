@@ -5,6 +5,7 @@ import com.comp.common.JwtUtil;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
 import com.comp.entity.CompUser;
+import com.comp.mapper.CompCollegeMapper;
 import com.comp.mapper.CompUserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,7 @@ public class AuthService {
     private final JwtUtil jwtUtil;
     private final PasswordService passwordService;
     private final LoginAttemptService loginAttemptService;
+    private final CompCollegeMapper collegeMapper;
 
     public Result<Map<String, Object>> login(Map<String, String> body, String clientIp) {
         String username = body == null ? "" : body.getOrDefault("username", "").trim();
@@ -85,6 +87,10 @@ public class AuthService {
         result.put("realName", user.getRealName());
         result.put("userType", user.getUserType());
         result.put("collegeId", user.getCollegeId());
+        if (user.getCollegeId() != null) {
+            var college = collegeMapper.selectById(user.getCollegeId());
+            result.put("collegeName", college == null ? null : college.getName());
+        }
         result.put("major", user.getMajor());
         result.put("className", user.getClassName());
         return result;

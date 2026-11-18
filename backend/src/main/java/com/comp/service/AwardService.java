@@ -144,6 +144,9 @@ public class AwardService {
         if (award.getCertificatePath() == null || award.getCertificatePath().isBlank()) {
             return Result.fail("请上传获奖证书");
         }
+        if (!award.getCertificatePath().startsWith("/uploads/certificates/")) {
+            return Result.fail("获奖证书路径无效，请重新上传");
+        }
         long ruleCount = creditRuleMapper.selectCount(new LambdaQueryWrapper<CompCreditRule>()
                 .eq(CompCreditRule::getAwardLevel, award.getAwardLevel()));
         if (ruleCount == 0) return Result.fail("该获奖等级尚未配置学分认定规则");
@@ -299,6 +302,25 @@ public class AwardService {
     }
 
     private List<Map<String, Object>> withTeamInfo(List<CompAward> awards) {
+        if (awards.isEmpty()) return List.of();
+        Set<Long> teamIds = awards.stream().map(CompAward::getTeamId).collect(Collectors.toSet());
+        Map<Long, CompTeam> teams = teamMapper.selectBatchIds(teamIds).stream()
+                .collect(Collectors.toMap(CompTeam::getId, item -> item));
+        Set<Long> editionIds = teams.values().stream().map(CompTeam::getEditionId)
+                .collect(Collectors.toSet());
+        Map<Long, CompEdition> editions = editionIds.isEmpty() ? Map.of()
+                : editionMapper.selectBatchIds(editionIds).stream()
+                .collect(Collectors.toMap(CompEdition::getId, item -> item));
+        Set<Long> competitionIds = editions.values().stream().map(CompEdition::getCompetitionId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Competition> competitions = competitionIds.isEmpty() ? Map.of()
+                : competitionMapper.selectBatchIds(competitionIds).stream()
+                .collect(Collectors.toMap(Competition::getId, item -> item));
+        Set<Long> leaderIds = teams.values().stream().map(CompTeam::getLeaderId)
+                .collect(Collectors.toSet());
+        Map<Long, CompUser> leaders = leaderIds.isEmpty() ? Map.of()
+                : userMapper.selectBatchIds(leaderIds).stream()
+                .collect(Collectors.toMap(CompUser::getId, item -> item));
         return awards.stream().map(award -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", award.getId());
@@ -309,12 +331,17 @@ public class AwardService {
             row.put("status", award.getStatus());
             row.put("createTime", award.getCreateTime());
             row.put("auditNote", award.getAuditNote());
-            CompTeam team = teamMapper.selectById(award.getTeamId());
+            CompTeam team = teams.get(award.getTeamId());
             if (team != null) {
                 row.put("teamName", team.getTeamName());
                 row.put("collegeId", team.getCollegeId());
-                row.put("editionName", editionName(team.getEditionId()));
-                CompUser leader = userMapper.selectById(team.getLeaderId());
+                CompEdition edition = editions.get(team.getEditionId());
+                Competition competition = edition == null ? null
+                        : competitions.get(edition.getCompetitionId());
+                row.put("editionName", edition == null ? "竞赛信息待补全"
+                        : (competition == null ? "" : competition.getName() + " · ")
+                        + edition.getEditionName());
+                CompUser leader = leaders.get(team.getLeaderId());
                 row.put("leaderName", leader == null ? "" : leader.getRealName());
             }
             return row;

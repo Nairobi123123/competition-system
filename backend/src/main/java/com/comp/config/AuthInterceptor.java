@@ -49,7 +49,8 @@ public class AuthInterceptor implements HandlerInterceptor {
                         user.getUsername(),
                         user.getRealName(),
                         user.getUserType(),
-                        user.getCollegeId()
+                        user.getCollegeId(),
+                        req.getRemoteAddr()
                 ));
                 return true;
             } catch (Exception e) {

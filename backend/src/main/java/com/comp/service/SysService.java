@@ -33,6 +33,7 @@ public class SysService {
     private final CompMajorMapper majorMapper;
     private final CompAuditLogMapper logMapper;
     private final PasswordService passwordService;
+    private final WorkflowService workflowService;
 
     public Result<List<Map<String, Object>>> org() {
         if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以查看组织架构");
@@ -91,6 +92,8 @@ public class SysService {
         user.setPassword(passwordService.encode(initialPassword));
         user.setTokenVersion(0);
         userMapper.insert(user);
+        workflowService.record("创建账号", "USER", user.getId(),
+                "创建账号：" + user.getUsername() + "，角色：" + user.getUserType());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("user", UserView.from(user));
         data.put("temporaryPassword", generatedPassword ? initialPassword : null);
@@ -116,6 +119,8 @@ public class SysService {
         user.setId(id);
         user.setStatus(status);
         userMapper.updateById(user);
+        workflowService.record(status == 1 ? "启用账号" : "停用账号", "USER", id,
+                "账号：" + target.getUsername());
         return Result.ok();
     }
 
@@ -129,6 +134,8 @@ public class SysService {
         user.setPassword(passwordService.encode(temporaryPassword));
         user.setTokenVersion((existing.getTokenVersion() == null ? 0 : existing.getTokenVersion()) + 1);
         userMapper.updateById(user);
+        workflowService.record("重置账号密码", "USER", id,
+                "账号：" + existing.getUsername() + "；旧 JWT 已失效");
         return Result.ok(Map.of("temporaryPassword", temporaryPassword));
     }
 

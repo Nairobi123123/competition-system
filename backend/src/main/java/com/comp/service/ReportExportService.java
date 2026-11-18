@@ -280,13 +280,19 @@ public class ReportExportService {
             if (team == null && editionId != null) continue;
             CompAward award = awards.get(credit.getAwardId());
             CompCollege college = context.colleges.get(user.getCollegeId());
+            String awardLevel = award == null
+                    ? credit.getExternalAwardLevel() : award.getAwardLevel();
+            String competitionName = team == null
+                    ? defaultString(credit.getExternalCompetition())
+                    : context.competitionName(team.getEditionId());
+            String editionName = team == null ? "" : context.editionName(team.getEditionId());
             rows.add(row(
                     user.getRealName(),
                     user.getUsername(),
                     college == null ? "" : college.getName(),
-                    team == null ? "" : context.competitionName(team.getEditionId()),
-                    team == null ? "" : context.editionName(team.getEditionId()),
-                    award == null ? "" : award.getAwardLevel(),
+                    competitionName,
+                    editionName,
+                    defaultString(awardLevel),
                     credit.getCreditApply(),
                     credit.getApprovedCredit(),
                     credit.getStatus(),
@@ -298,6 +304,10 @@ public class ReportExportService {
                 "学生", "学号", "学院", "竞赛", "届次", "获奖等级",
                 "申请学分", "最终学分", "状态", "审核意见", "申请时间"
         ), rows);
+    }
+
+    private String defaultString(String value) {
+        return value == null ? "" : value;
     }
 
     private ExportFile funds(Long editionId, Long collegeId, String status) {

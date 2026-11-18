@@ -119,6 +119,8 @@ public class CompetitionService {
         competition.setStatus("DRAFT");
         competition.setCreateBy(UserContext.userId());
         competitionMapper.insert(competition);
+        workflowService.record("新增竞赛", "COMPETITION", competition.getId(),
+                "新增竞赛草稿：" + competition.getName());
         return Result.ok(competition);
     }
 
@@ -128,6 +130,8 @@ public class CompetitionService {
         String error = validateCompetition(competition);
         if (error != null) return Result.fail(error);
         competitionMapper.updateById(competition);
+        workflowService.record("修改竞赛", "COMPETITION", competition.getId(),
+                "修改竞赛：" + competition.getName());
         return Result.ok(competition);
     }
 
@@ -138,6 +142,8 @@ public class CompetitionService {
         if (competition == null) return Result.fail("竞赛不存在");
         competition.setStatus(status);
         competitionMapper.updateById(competition);
+        workflowService.record("变更竞赛状态", "COMPETITION", id,
+                "竞赛状态变更为：" + status);
         return Result.ok();
     }
 
@@ -179,6 +185,8 @@ public class CompetitionService {
             competitionMapper.updateById(competition);
         }
         ruleVersionService.createSnapshotFromCurrentEdition(edition.getId());
+        workflowService.record("保存竞赛届次", "EDITION", edition.getId(),
+                "保存届次：" + edition.getEditionName());
         return Result.ok(edition);
     }
 
@@ -223,7 +231,7 @@ public class CompetitionService {
     @Transactional
     public Result<?> saveEditionRules(Long editionId, Map<String, Object> body) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以维护届次规则");
-        CompEdition edition = editionMapper.selectById(editionId);
+        CompEdition edition = editionMapper.selectByIdForUpdate(editionId);
         if (edition == null) return Result.fail("竞赛届次不存在");
         int maxCompetitions = intValue(body.get("maxCompetitionsPerStudent"), 0);
         if (maxCompetitions < 0 || maxCompetitions > 20) {

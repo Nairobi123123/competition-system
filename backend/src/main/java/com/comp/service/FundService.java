@@ -57,7 +57,8 @@ public class FundService {
                 .contains(app.getFundType())) {
             return Result.fail("费用类型不正确");
         }
-        if (app.getInvoicePath() == null || !app.getInvoicePath().startsWith("/uploads/")) {
+        if (app.getInvoicePath() == null
+                || !app.getInvoicePath().startsWith("/uploads/certificates/")) {
             return Result.fail("请先上传有效的发票凭证");
         }
         if (app.getTeamId() == null) return Result.fail("请选择报销队伍");

@@ -68,6 +68,11 @@ public class CreditService {
         app.setAwardId(awardId);
         app.setUserId(UserContext.userId());
         app.setTeamId(award.getTeamId());
+        app.setSourceType("INTERNAL");
+        app.setExternalCompetition(null);
+        app.setExternalAwardLevel(null);
+        app.setCertificatePath(null);
+        app.setCertificateDate(null);
         app.setCreditApply(rule.getCreditValue());
         app.setStatus("PENDING_COLLEGE");
         app.setStatusChangedAt(LocalDateTime.now());
@@ -91,10 +96,14 @@ public class CreditService {
             return Result.fail("学生信息不存在");
         }
         if (compName == null || compName.isBlank()) return Result.fail("请填写竞赛名称");
+        if (compName.trim().length() > 128) return Result.fail("竞赛名称不能超过 128 个字符");
         if (awardLevel == null || awardLevel.isBlank()) return Result.fail("请选择获奖等级");
-        if (certificatePath == null || !certificatePath.startsWith("/uploads/")) {
+        if (awardLevel.trim().length() > 32) return Result.fail("获奖等级不能超过 32 个字符");
+        if (certificatePath == null
+                || !certificatePath.startsWith("/uploads/certificates/")) {
             return Result.fail("请先上传有效的证书文件");
         }
+        if (certificatePath.length() > 512) return Result.fail("证书路径过长");
         if (certDate == null || certDate.isBlank()) return Result.fail("请选择证书获取时间");
 
         LocalDate parsedDate;
@@ -111,24 +120,44 @@ public class CreditService {
         if (rule == null || rule.getCreditValue() == null) return Result.fail("该获奖等级尚未配置学分规则");
         if (exceedsLimit(rule.getCreditValue())) return Result.fail("申请后将超过 15 学分认定上限");
 
-        long duplicate = creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()
+        CompCreditApp existing = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
                 .eq(CompCreditApp::getUserId, UserContext.userId())
-                .like(CompCreditApp::getAuditNote, compName.trim())
-                .like(CompCreditApp::getAuditNote, certDate)
-                .ne(CompCreditApp::getStatus, "REJECTED"));
-        if (duplicate > 0) return Result.fail("该竞赛和证书日期的申请已经提交");
+                .eq(CompCreditApp::getSourceType, "EXTERNAL")
+                .eq(CompCreditApp::getExternalCompetition, compName.trim())
+                .eq(CompCreditApp::getCertificateDate, parsedDate)
+                .orderByDesc(CompCreditApp::getId)
+                .last("limit 1"));
+        if (existing != null && !"REJECTED".equals(existing.getStatus())) {
+            return Result.fail("该竞赛和证书日期的申请已经提交");
+        }
+        CompCreditApp certificateOwner = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
+                .eq(CompCreditApp::getUserId, UserContext.userId())
+                .eq(CompCreditApp::getCertificatePath, certificatePath)
+                .last("limit 1"));
+        if (certificateOwner != null && (existing == null
+                || !Objects.equals(certificateOwner.getId(), existing.getId()))) {
+            return Result.fail("该证书文件已用于其他学分申请");
+        }
 
-        CompCreditApp app = new CompCreditApp();
+        CompCreditApp app = existing == null ? new CompCreditApp() : existing;
         app.setUserId(UserContext.userId());
+        app.setSourceType("EXTERNAL");
+        app.setExternalCompetition(compName.trim());
+        app.setExternalAwardLevel(awardLevel.trim());
+        app.setCertificatePath(certificatePath);
+        app.setCertificateDate(parsedDate);
         app.setCreditApply(rule.getCreditValue());
         app.setStatus("PENDING_COLLEGE");
         app.setStatusChangedAt(LocalDateTime.now());
-        app.setAuditNote("【校外】" + compName.trim() + " | " + awardLevel
-                + " | 证书日期:" + certDate + " | 证书:" + certificatePath);
+        app.setApprovedCredit(null);
+        app.setCollegeAuditBy(null);
+        app.setSchoolAuditBy(null);
+        app.setAuditNote(null);
         app.setCreateTime(LocalDateTime.now());
-        creditMapper.insert(app);
+        if (existing == null) creditMapper.insert(app);
+        else creditMapper.updateById(app);
         workflowService.record("发起校外学分申请", "CREDIT", app.getId(), compName.trim());
-        return Result.ok("校外申请已提交");
+        return Result.ok(app);
     }
 
     public Result<?> my() {
@@ -271,6 +300,22 @@ public class CreditService {
     }
 
     private List<Map<String, Object>> withNames(List<CompCreditApp> list) {
+        if (list.isEmpty()) return List.of();
+        Set<Long> userIds = list.stream().map(CompCreditApp::getUserId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> teamIds = list.stream().map(CompCreditApp::getTeamId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> awardIds = list.stream().map(CompCreditApp::getAwardId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, CompUser> users = userIds.isEmpty() ? Map.of()
+                : userMapper.selectBatchIds(userIds).stream()
+                .collect(Collectors.toMap(CompUser::getId, item -> item));
+        Map<Long, CompTeam> teams = teamIds.isEmpty() ? Map.of()
+                : teamMapper.selectBatchIds(teamIds).stream()
+                .collect(Collectors.toMap(CompTeam::getId, item -> item));
+        Map<Long, CompAward> awards = awardIds.isEmpty() ? Map.of()
+                : awardMapper.selectBatchIds(awardIds).stream()
+                .collect(Collectors.toMap(CompAward::getId, item -> item));
         return list.stream().map(credit -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", credit.getId());
@@ -284,30 +329,34 @@ public class CreditService {
 
             // 把备注信息（包含比赛名、时间等）返回给前端
             row.put("auditNote", credit.getAuditNote());
+            row.put("sourceType", credit.getSourceType());
+            row.put("externalCompetition", credit.getExternalCompetition());
+            row.put("externalAwardLevel", credit.getExternalAwardLevel());
+            row.put("certificatePath", credit.getCertificatePath());
+            row.put("certificateDate", credit.getCertificateDate());
 
-            CompUser user = userMapper.selectById(credit.getUserId());
+            CompUser user = users.get(credit.getUserId());
             row.put("studentName", user == null ? "" : user.getRealName());
             row.put("studentUsername", user == null ? "" : user.getUsername());
 
-            CompTeam team = teamMapper.selectById(credit.getTeamId());
+            CompTeam team = teams.get(credit.getTeamId());
             if (team != null) {
                 row.put("teamId", team.getId());
                 row.put("teamName", team.getTeamName());
                 row.put("collegeId", team.getCollegeId());
             }
 
-            CompAward award = awardMapper.selectById(credit.getAwardId());
+            CompAward award = awards.get(credit.getAwardId());
             if (award != null) {
                 row.put("award", award.getAwardLevel());
                 row.put("certificatePath", award.getCertificatePath());
             } else {
                 // 校外申请
                 String note = credit.getAuditNote();
-                if (note != null) {
+                if (credit.getCertificatePath() == null && note != null) {
                     int idx = note.indexOf("证书:");
                     if (idx >= 0) {
                         String certPath = note.substring(idx + 3);
-                        // 🔥 核心修复：遇到下一个分隔符 | 就截断，防止把审核意见也拼进 URL 里！
                         int end = certPath.indexOf("|");
                         if (end >= 0) certPath = certPath.substring(0, end);
                         row.put("certificatePath", certPath.trim());

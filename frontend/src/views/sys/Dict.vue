@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="panel">
-      <h3>数据字典（枚举统一维护）</h3>
+      <h3>数据字典说明（当前为系统内置）</h3>
       <table class="tbl">
         <thead><tr><th>字典编码</th><th>名称</th><th>取值</th></tr></thead>
         <tbody>

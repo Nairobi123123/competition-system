@@ -88,8 +88,13 @@ public class FileAccessService {
         }
 
         CompCreditApp credit = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
-                .like(CompCreditApp::getAuditNote, requestPath)
+                .eq(CompCreditApp::getCertificatePath, requestPath)
                 .last("limit 1"));
+        if (credit == null) {
+            credit = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
+                    .like(CompCreditApp::getAuditNote, requestPath)
+                    .last("limit 1"));
+        }
         if (credit != null) return canAccessExternalCredit(credit);
         return false;
     }

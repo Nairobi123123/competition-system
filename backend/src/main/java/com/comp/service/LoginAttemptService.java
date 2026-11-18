@@ -1,6 +1,7 @@
 package com.comp.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -39,6 +40,12 @@ public class LoginAttemptService {
 
     public void success(String username, String clientIp) {
         attempts.remove(key(username, clientIp));
+    }
+
+    @Scheduled(fixedDelay = 600_000)
+    public void purgeExpired() {
+        Instant cutoff = Instant.now().minus(WINDOW);
+        attempts.entrySet().removeIf(entry -> entry.getValue().startedAt.isBefore(cutoff));
     }
 
     private String key(String username, String clientIp) {

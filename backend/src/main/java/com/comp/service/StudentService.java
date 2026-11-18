@@ -124,6 +124,11 @@ public class StudentService {
                         row.put("compName", competition == null ? "竞赛信息待补全" : competition.getName());
                     }
                 }
+            } else {
+                row.put("awardLevel", credit.getExternalAwardLevel());
+                row.put("compName", credit.getExternalCompetition());
+                row.put("certificatePath", credit.getCertificatePath());
+                row.put("certificateDate", credit.getCertificateDate());
             }
             return row;
         }).collect(Collectors.toList()));

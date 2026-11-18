@@ -261,6 +261,28 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals(400, postJson("/api/student/apply-credit", student1,
                 Map.of("awardId", awardId)).path("code").asInt());
 
+        JsonNode externalCertificate = uploadWork("/api/award/certificate", student1,
+                "external-certificate.pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8));
+        assertSuccess(externalCertificate);
+        JsonNode externalCredit = postJson("/api/credit/apply", student1, Map.of(
+                "compName", "全国大学生英语竞赛",
+                "awardLevel", "省级一等奖",
+                "certificatePath", externalCertificate.path("data").path("path").asText(),
+                "certDate", "2026-10-01"
+        ));
+        assertSuccess(externalCredit);
+        long externalCreditId = externalCredit.path("data").path("id").asLong();
+        assertSuccess(postJson("/api/credit/" + externalCreditId + "/audit-college", college,
+                Map.of("pass", "true", "note", "校外证书核验")));
+        assertSuccess(postJson("/api/credit/" + externalCreditId + "/audit-school", school,
+                Map.of("pass", "true", "note", "校外学分终审")));
+        JsonNode myCredits = getJson("/api/credit/my", student1);
+        JsonNode externalRecord = findCredit(myCredits.path("data"), externalCreditId);
+        assertEquals("全国大学生英语竞赛",
+                externalRecord.path("externalCompetition").asText());
+        assertEquals("省级一等奖",
+                externalRecord.path("externalAwardLevel").asText());
+
         JsonNode invoiceUpload = uploadWork("/api/award/certificate", student1,
                 "invoice.pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8));
         assertSuccess(invoiceUpload);
@@ -592,6 +614,13 @@ class MySQLCoreFlowIntegrationTest {
     private JsonNode findTeamByEdition(JsonNode rows, long editionId) {
         for (JsonNode row : rows) {
             if (row.path("editionId").asLong() == editionId) return row;
+        }
+        return objectMapper.createObjectNode();
+    }
+
+    private JsonNode findCredit(JsonNode rows, long creditId) {
+        for (JsonNode row : rows) {
+            if (row.path("id").asLong() == creditId) return row;
         }
         return objectMapper.createObjectNode();
     }
