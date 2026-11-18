@@ -560,9 +560,15 @@ public class TeamService {
 
     public Result<List<Map<String, Object>>> approved() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看推荐审核");
-        return Result.ok(teamWithNames(teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
-                .eq(CompTeam::getStatus, "APPROVED")
-                .orderByDesc(CompTeam::getId))));
+        List<Map<String, Object>> rows = teamWithNames(teamMapper.selectList(
+                new LambdaQueryWrapper<CompTeam>()
+                        .eq(CompTeam::getStatus, "APPROVED")
+                        .orderByDesc(CompTeam::getId)));
+        for (Map<String, Object> row : rows) {
+            Long teamId = (Long) row.get("id");
+            row.put("hasDownstream", hasDownstreamBusiness(teamId));
+        }
+        return Result.ok(rows);
     }
 
     @Transactional

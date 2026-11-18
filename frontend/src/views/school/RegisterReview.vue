@@ -31,7 +31,11 @@
           <td>{{ fmtTime(team.createTime) }}</td>
           <td class="row-act">
             <button class="btn btn-sm btn-teal" @click="recommend(team, true)">推荐</button>
-            <button class="btn btn-sm btn-red" @click="recommend(team, false)">退回</button>
+            <button v-if="!team.hasDownstream" class="btn btn-sm btn-red"
+                    @click="recommend(team, false)">退回</button>
+            <span v-else style="font-size:12px;color:var(--ink-3)" title="已产生作品、评审、获奖或经费数据">
+              已有下游数据
+            </span>
           </td>
         </tr>
         </tbody>
