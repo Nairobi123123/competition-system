@@ -149,19 +149,28 @@ public class RuleVersionService {
             JsonNode json = objectMapper.readTree(version.getRuleJson());
             CompEdition edition = editionMapper.selectById(version.getEditionId());
             Set<Long> colleges = new LinkedHashSet<>();
-            for (JsonNode value : json.path("eligibleCollegeIds")) colleges.add(value.asLong());
+            for (JsonNode value : json.path("eligibleCollegeIds")) {
+                colleges.add(snapshotLong(value, 0L));
+            }
             Set<String> majors = new LinkedHashSet<>();
-            for (JsonNode value : json.path("eligibleMajors")) majors.add(value.asText());
+            for (JsonNode value : json.path("eligibleMajors")) {
+                String text = scalarText(value);
+                if (!text.isBlank()) majors.add(text);
+            }
             Set<String> grades = new LinkedHashSet<>();
-            for (JsonNode value : json.path("eligibleGrades")) grades.add(value.asText());
+            for (JsonNode value : json.path("eligibleGrades")) {
+                String text = scalarText(value);
+                if (!text.isBlank()) grades.add(text);
+            }
             Map<Long, Integer> quotas = new LinkedHashMap<>();
             json.path("quotas").fields().forEachRemaining(entry ->
-                    quotas.put(Long.valueOf(entry.getKey()), entry.getValue().asInt()));
+                    quotas.put(Long.valueOf(scalarText(objectMapper.valueToTree(entry.getKey()))),
+                            snapshotInt(entry.getValue(), 0)));
             return new RuleSnapshot(
                     version.getId(),
                     version.getVersionNo(),
-                    json.path("crossCollegeAllowed").asBoolean(),
-                    json.path("maxCompetitionsPerStudent").asInt(),
+                    snapshotBoolean(json.get("crossCollegeAllowed"), false),
+                    snapshotInt(json.get("maxCompetitionsPerStudent"), 0),
                     snapshotInt(json, "isTeam",
                             edition == null || edition.getIsTeam() == null
                                     ? 1 : edition.getIsTeam()) == 0 ? 0 : 1,
@@ -186,8 +195,42 @@ public class RuleVersionService {
     }
 
     private int snapshotInt(JsonNode json, String field, int fallback) {
-        return json.has(field) && !json.get(field).isNull()
-                ? json.get(field).asInt() : fallback;
+        return snapshotInt(json.get(field), fallback);
+    }
+
+    private int snapshotInt(JsonNode node, int fallback) {
+        if (node == null || node.isNull()) return fallback;
+        try {
+            return Integer.parseInt(scalarText(node));
+        } catch (NumberFormatException exception) {
+            return fallback;
+        }
+    }
+
+    private long snapshotLong(JsonNode node, long fallback) {
+        if (node == null || node.isNull()) return fallback;
+        try {
+            return Long.parseLong(scalarText(node));
+        } catch (NumberFormatException exception) {
+            return fallback;
+        }
+    }
+
+    private boolean snapshotBoolean(JsonNode node, boolean fallback) {
+        if (node == null || node.isNull()) return fallback;
+        String text = scalarText(node);
+        if ("true".equalsIgnoreCase(text) || "1".equals(text)) return true;
+        if ("false".equalsIgnoreCase(text) || "0".equals(text)) return false;
+        return fallback;
+    }
+
+    private String scalarText(JsonNode node) {
+        if (node == null || node.isNull()) return "";
+        String text = node.asText().trim();
+        while (text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
+            text = text.substring(1, text.length() - 1).trim();
+        }
+        return text;
     }
 
     private LocalDateTime snapshotWorkEnd(JsonNode json, CompEdition edition) {

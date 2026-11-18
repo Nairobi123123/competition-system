@@ -80,7 +80,10 @@
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="edForm.status" style="width:100%">
-            <el-option label="报名中" value="REGISTERING" /><el-option label="未开始" value="NOT_STARTED" /><el-option label="已结束" value="ENDED" />
+            <el-option label="未开始" value="NOT_STARTED" />
+            <el-option label="报名中" value="REGISTERING" />
+            <el-option label="进行中" value="IN_PROGRESS" />
+            <el-option label="已结束" value="ENDED" />
           </el-select>
           <div style="font-size:12px;color:var(--ink-3);margin-top:4px">保存届次后会自动发布所属竞赛，学生即可在竞赛库查看。</div>
         </el-form-item>
