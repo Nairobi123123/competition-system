@@ -411,30 +411,27 @@ public class CompetitionService {
         return null;
     }
     public Result<?> delete(Long id) {
+        if (!UserContext.is("SCHOOL_ADMIN")) {
+            return Result.fail(403, "仅学校管理员可以删除竞赛");
+        }
 
-        // 校验存在性
         Competition competition = competitionMapper.selectById(id);
         if (competition == null) {
             return Result.fail("竞赛不存在或已被删除");
         }
-
-        // 安全校验（重点！防止误删已发布的比赛）
-        // 如果竞赛已经发布，或者下面已经有报名的届次，强行删除会引发脏数据
-        if ("PUBLISHED".equals(competition.getStatus())) {
-            // 如果你想演示删除已发布的数据，可以先注释掉下面这行；
-            // 但在实际业务中，应当提示先将其下线（改为CLOSED）才能删除。
-            // return Result.fail("该竞赛已发布，请先停止发布（关闭）后再删除");
+        if (!"DRAFT".equals(competition.getStatus())) {
+            return Result.fail("仅草稿状态的竞赛可以删除，已发布竞赛请先关闭并归档");
         }
 
-        // 可选：检查是否有相关的 edition（届次）数据
         Long editionCount = editionMapper.selectCount(new LambdaQueryWrapper<CompEdition>()
                 .eq(CompEdition::getCompetitionId, id));
         if (editionCount > 0) {
-            return Result.fail("该竞赛下存在届次数据，请先删除相关届次");
+            return Result.fail("该竞赛下存在届次数据，不能删除");
         }
 
-        //  执行删除
         competitionMapper.deleteById(id);
+        workflowService.record("删除竞赛草稿", "COMPETITION", id,
+                "删除竞赛草稿：" + competition.getName());
         return Result.ok("删除成功");
     }
 }

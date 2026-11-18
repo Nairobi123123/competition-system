@@ -3,6 +3,7 @@ package com.comp.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
+import com.comp.dto.TeamUserView;
 import com.comp.dto.UserView;
 import com.comp.dto.PageResult;
 import com.comp.entity.*;
@@ -214,7 +215,7 @@ public class TeamService {
         return Result.ok(accept ? "已加入队伍" : "已拒绝邀请");
     }
 
-    public Result<List<UserView>> searchStudent(String keyword, Long editionId) {
+    public Result<List<TeamUserView>> searchStudent(String keyword, Long editionId) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以搜索队友");
         CompUser student = userMapper.selectById(UserContext.userId());
         CompEdition edition = editionId == null ? null : editionMapper.selectById(editionId);
@@ -234,10 +235,10 @@ public class TeamService {
             list.removeIf(item -> validateEditionEligibility(item, rule, leaderCollegeId, null) != null);
             list = list.stream().limit(10).toList();
         }
-        return Result.ok(list.stream().map(UserView::from).collect(Collectors.toList()));
+        return Result.ok(list.stream().map(TeamUserView::from).collect(Collectors.toList()));
     }
 
-    public Result<List<UserView>> searchTeacher(String keyword) {
+    public Result<List<TeamUserView>> searchTeacher(String keyword) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以搜索指导教师");
         List<CompUser> list = userMapper.selectList(new LambdaQueryWrapper<CompUser>()
                 .eq(CompUser::getUserType, "TEACHER")
@@ -245,7 +246,7 @@ public class TeamService {
                 .and(!keyword.isBlank(), w -> w.like(CompUser::getUsername, keyword)
                         .or().like(CompUser::getRealName, keyword))
                 .last("limit 10"));
-        return Result.ok(list.stream().map(UserView::from).collect(Collectors.toList()));
+        return Result.ok(list.stream().map(TeamUserView::from).collect(Collectors.toList()));
     }
 
     @Transactional
@@ -639,7 +640,7 @@ public class TeamService {
                 || (viewer != null && "ACCEPTED".equals(viewer.getStatus()));
         data.put("work", fullView ? workMapper.selectOne(
                 new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId)) : null);
-        CompReviewTask review = fullView ? latestReview(teamId) : null;
+        CompReviewTask review = fullView ? reviewForCurrentViewer(teamId) : null;
         data.put("reviewSubmitted", review != null);
         if (review != null) {
             Map<String, Object> reviewInfo = new LinkedHashMap<>();
@@ -657,6 +658,16 @@ public class TeamService {
     private CompReviewTask latestReview(Long teamId) {
         return reviewTaskMapper.selectOne(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getTeamId, teamId)
+                .ne(CompReviewTask::getStatus, "VOIDED")
+                .orderByDesc(CompReviewTask::getId)
+                .last("limit 1"));
+    }
+
+    private CompReviewTask reviewForCurrentViewer(Long teamId) {
+        if (!UserContext.is("EXPERT")) return latestReview(teamId);
+        return reviewTaskMapper.selectOne(new LambdaQueryWrapper<CompReviewTask>()
+                .eq(CompReviewTask::getTeamId, teamId)
+                .eq(CompReviewTask::getExpertId, UserContext.userId())
                 .ne(CompReviewTask::getStatus, "VOIDED")
                 .orderByDesc(CompReviewTask::getId)
                 .last("limit 1"));

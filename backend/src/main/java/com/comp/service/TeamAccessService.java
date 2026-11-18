@@ -42,7 +42,8 @@ public class TeamAccessService {
         if (UserContext.is("STUDENT")) {
             return memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                     .eq(CompTeamMember::getTeamId, team.getId())
-                    .eq(CompTeamMember::getUserId, userId)) > 0;
+                    .eq(CompTeamMember::getUserId, userId)
+                    .eq(CompTeamMember::getStatus, "ACCEPTED")) > 0;
         }
         if (UserContext.is("TEACHER")) {
             return Objects.equals(team.getTeacherId(), userId);

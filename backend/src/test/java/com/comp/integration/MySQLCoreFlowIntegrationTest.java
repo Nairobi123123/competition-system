@@ -108,6 +108,16 @@ class MySQLCoreFlowIntegrationTest {
         String expert2 = login("e002");
         String sysAdmin = login("admin");
 
+        JsonNode forbiddenDelete = exchangeJson(
+                HttpMethod.DELETE, "/api/competition/99999", student1, null);
+        assertEquals(403, forbiddenDelete.path("code").asInt());
+
+        JsonNode studentSearch = getJson(
+                "/api/team/search-student?keyword=2023002", student1);
+        assertSuccess(studentSearch);
+        assertFalse(studentSearch.path("data").get(0).has("phone"));
+        assertFalse(studentSearch.path("data").get(0).has("email"));
+
         JsonNode created = postJson("/api/team", student1, Map.of(
                 "editionId", 2,
                 "teamName", "端到端集成测试队",
@@ -205,6 +215,11 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals(2, teamScore.path("completedCount").asInt());
         assertEquals(2, teamScore.path("requiredCount").asInt());
         assertEquals(93.0, teamScore.path("score").asDouble(), 0.001);
+
+        JsonNode expertDetail = getJson("/api/team/" + teamId, expert);
+        assertSuccess(expertDetail);
+        assertEquals(90.0,
+                expertDetail.path("data").path("review").path("score").asDouble(), 0.001);
 
         JsonNode award = postJson("/api/award", school, Map.of(
                 "teamId", teamId,
