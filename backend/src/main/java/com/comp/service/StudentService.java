@@ -24,7 +24,7 @@ public class StudentService {
     private final CompEditionMapper editionMapper;
     private final CompetitionMapper competitionMapper;
     private final CompCreditRuleMapper creditRulesMapper;
-    private final WorkflowService workflowService;
+    private final CreditService creditService;
 
     public Result<Map<String, Object>> stats() {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以查看学生工作台");
@@ -174,45 +174,6 @@ public class StudentService {
         } catch (Exception e) {
             return Result.fail("请选择获奖记录");
         }
-        CompAward award = awardMapper.selectById(awardId);
-        if (award == null || !"APPROVED".equals(award.getStatus())) return Result.fail("仅已核验获奖可以申请学分");
-        long member = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
-                .eq(CompTeamMember::getTeamId, award.getTeamId())
-                .eq(CompTeamMember::getUserId, UserContext.userId())
-                .eq(CompTeamMember::getStatus, "ACCEPTED"));
-        if (member == 0) return Result.fail("你不属于该获奖队伍");
-        CompCreditApp existing = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
-                .eq(CompCreditApp::getAwardId, awardId)
-                .eq(CompCreditApp::getUserId, UserContext.userId())
-                .orderByDesc(CompCreditApp::getId)
-                .last("limit 1"));
-        if (existing != null && !"REJECTED".equals(existing.getStatus())) {
-            return Result.fail("该获奖已经提交过学分申请");
-        }
-        CompCreditRule rule = creditRulesMapper.selectOne(new LambdaQueryWrapper<CompCreditRule>()
-                .eq(CompCreditRule::getAwardLevel, award.getAwardLevel()).last("limit 1"));
-        if (rule == null) return Result.fail("未配置该获奖等级对应的学分规则");
-        BigDecimal approved = creditMapper.selectList(new LambdaQueryWrapper<CompCreditApp>()
-                        .eq(CompCreditApp::getUserId, UserContext.userId())
-                        .eq(CompCreditApp::getStatus, "APPROVED"))
-                .stream().map(CompCreditApp::getApprovedCredit)
-                .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (approved.add(rule.getCreditValue()).compareTo(new BigDecimal("15")) > 0) {
-            return Result.fail("申请后将超过 15 学分认定上限");
-        }
-        CompCreditApp credit = existing == null ? new CompCreditApp() : existing;
-        credit.setAwardId(awardId);
-        credit.setTeamId(award.getTeamId());
-        credit.setUserId(UserContext.userId());
-        credit.setCreditApply(rule.getCreditValue());
-        credit.setStatus("PENDING_COLLEGE");
-        credit.setApprovedCredit(null);
-        credit.setCollegeAuditBy(null);
-        credit.setSchoolAuditBy(null);
-        credit.setAuditNote(null);
-        if (existing == null) creditMapper.insert(credit);
-        else creditMapper.updateById(credit);
-        workflowService.record("申请学分认定", "CREDIT", credit.getId(), "学生提交学分认定申请");
-        return Result.ok(credit);
+        return creditService.apply(awardId);
     }
 }

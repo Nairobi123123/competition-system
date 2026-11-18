@@ -10,6 +10,7 @@ import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
@@ -31,8 +32,10 @@ public class TeamService {
     private final CompetitionMapper competitionMapper;
     private final TeamAccessService teamAccessService;
     private final RuleVersionService ruleVersionService;
+    private final CompAwardMapper awardMapper;
+    private final CompFundAppMapper fundMapper;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Result<Map<String, Object>> create(Map<String, Object> body) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以创建队伍");
         Long editionId = longValue(body.get("editionId"));
@@ -48,7 +51,7 @@ public class TeamService {
         RuleVersionService.RuleSnapshot rule = ruleVersionService.currentRule(editionId);
 
         Long userId = UserContext.userId();
-        CompUser student = userMapper.selectById(userId);
+        CompUser student = userMapper.selectByIdForUpdate(userId);
         CompUser teacher = userMapper.selectById(teacherId);
         if (student == null || !Objects.equals(student.getUserType(), "STUDENT")) {
             return Result.fail("学生信息不存在");
@@ -169,9 +172,13 @@ public class TeamService {
         return Result.ok(result);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Result<?> respondInvitation(Long teamId, boolean accept, String reason) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以处理组队邀请");
+        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
+        if (team == null || Set.of("CANCELED", "REJECTED").contains(team.getStatus())) {
+            return Result.fail("该队伍当前不能继续组队");
+        }
         CompTeamMember member = memberMapper.selectOne(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
                 .eq(CompTeamMember::getUserId, UserContext.userId())
@@ -179,14 +186,10 @@ public class TeamService {
                 .last("limit 1"));
         if (member == null) return Result.fail("组队邀请不存在或已处理");
 
-        CompTeam team = teamMapper.selectByIdForUpdate(teamId);
-        if (team == null || Set.of("CANCELED", "REJECTED").contains(team.getStatus())) {
-            return Result.fail("该队伍当前不能继续组队");
-        }
         LocalDateTime now = LocalDateTime.now();
         member.setRespondTime(now);
         if (accept) {
-            CompUser student = userMapper.selectById(UserContext.userId());
+            CompUser student = userMapper.selectByIdForUpdate(UserContext.userId());
             CompEdition edition = editionMapper.selectById(team.getEditionId());
             RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
                     team.getEditionId(), team.getRuleVersionId());
@@ -313,18 +316,21 @@ public class TeamService {
         return Result.ok("成员已移除");
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Result<?> updateRegistration(Long teamId, Map<String, Object> body) {
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         String permissionError = leaderPermission(team);
         if (permissionError != null) return Result.fail(permissionError);
         if (!editableTeamStatus(team.getStatus())) return Result.fail("当前审核阶段不能修改报名");
         boolean wasRejected = "REJECTED".equals(team.getStatus());
+        if (wasRejected && hasDownstreamBusiness(teamId)) {
+            return Result.fail("该报名已产生作品、评审、获奖或经费数据，不能再通过报名重提修改成员");
+        }
 
         CompEdition edition = editionMapper.selectById(team.getEditionId());
         if (edition == null || !registrationOpen(edition)) return Result.fail("当前不在该竞赛的报名时间内");
         RuleVersionService.RuleSnapshot currentRule = ruleVersionService.currentRule(edition.getId());
-        CompUser leader = userMapper.selectById(team.getLeaderId());
+        CompUser leader = userMapper.selectByIdForUpdate(team.getLeaderId());
         String leaderEligibility = leader == null ? "队长信息不存在"
                 : validateEditionEligibility(leader, currentRule, null, teamId);
         if (leaderEligibility != null) return Result.fail(leaderEligibility);
@@ -561,6 +567,9 @@ public class TeamService {
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         boolean pass = "true".equals(body.get("ok"));
+        if (!pass && hasDownstreamBusiness(teamId)) {
+            return Result.fail("该队伍已产生作品、评审、获奖或经费数据，请通过正式撤销流程处理");
+        }
         if (pass && !"APPROVED".equals(team.getStatus())) {
             return Result.fail("仅学院已通过且尚未推荐的队伍可以推荐");
         }
@@ -913,6 +922,21 @@ public class TeamService {
             review.setStatus("VOIDED");
             reviewTaskMapper.updateById(review);
         }
+    }
+
+    private boolean hasDownstreamBusiness(Long teamId) {
+        long works = workMapper.selectCount(new LambdaQueryWrapper<CompWork>()
+                .eq(CompWork::getTeamId, teamId));
+        if (works > 0) return true;
+        long reviews = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
+                .eq(CompReviewTask::getTeamId, teamId)
+                .ne(CompReviewTask::getStatus, "VOIDED"));
+        if (reviews > 0) return true;
+        long awards = awardMapper.selectCount(new LambdaQueryWrapper<CompAward>()
+                .eq(CompAward::getTeamId, teamId));
+        if (awards > 0) return true;
+        return fundMapper.selectCount(new LambdaQueryWrapper<CompFundApp>()
+                .eq(CompFundApp::getTeamId, teamId)) > 0;
     }
 
     private List<Map<String, Object>> teamWithNames(List<CompTeam> teams) {

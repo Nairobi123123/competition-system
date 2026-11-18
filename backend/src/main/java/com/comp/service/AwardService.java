@@ -142,7 +142,7 @@ public class AwardService {
                 .eq(CompCreditRule::getAwardLevel, award.getAwardLevel()));
         if (ruleCount == 0) return Result.fail("该获奖等级尚未配置学分认定规则");
 
-        CompTeam team = teamMapper.selectById(award.getTeamId());
+        CompTeam team = teamMapper.selectByIdForUpdate(award.getTeamId());
         if (team == null) return Result.fail("获奖队伍不存在");
         if (!Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) {
             return Result.fail("该队伍当前不能登记获奖");
@@ -219,7 +219,7 @@ public class AwardService {
     @Transactional
     public Result<?> auditCollege(Long id, Map<String, String> body) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以初核获奖");
-        CompAward award = awardMapper.selectById(id);
+        CompAward award = awardMapper.selectByIdForUpdate(id);
         if (award == null) return Result.fail("获奖记录不存在");
         if (!"PENDING_COLLEGE".equals(award.getStatus())) return Result.fail("该获奖记录当前不在学院初核环节");
         CompTeam team = teamMapper.selectById(award.getTeamId());
@@ -259,7 +259,7 @@ public class AwardService {
     @Transactional
     public Result<?> auditSchool(Long id, Map<String, String> body) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以复核获奖");
-        CompAward award = awardMapper.selectById(id);
+        CompAward award = awardMapper.selectByIdForUpdate(id);
         if (award == null) return Result.fail("获奖记录不存在");
         if (!"PENDING_SCHOOL".equals(award.getStatus())) return Result.fail("该获奖记录当前不在学校复核环节");
 

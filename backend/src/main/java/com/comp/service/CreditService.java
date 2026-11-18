@@ -35,6 +35,10 @@ public class CreditService {
     @Transactional
     public Result<?> apply(Long awardId) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以申请");
+        CompUser student = userMapper.selectByIdForUpdate(UserContext.userId());
+        if (student == null || !"STUDENT".equals(student.getUserType())) {
+            return Result.fail("学生信息不存在");
+        }
 
         CompAward award = awardMapper.selectById(awardId);
         if (award == null) return Result.fail("获奖记录不存在");
@@ -75,12 +79,16 @@ public class CreditService {
         else creditMapper.updateById(app);
 
         workflowService.record("发起学分申请", "CREDIT", app.getId(), "学生基于校内获奖发起学分申请");
-        return Result.ok("申请已提交，等待学院审核");
+        return Result.ok(app);
     }
 
     @Transactional
     public Result<?> applyExternal(String compName, String awardLevel, String certificatePath, String certDate) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以申请");
+        CompUser student = userMapper.selectByIdForUpdate(UserContext.userId());
+        if (student == null || !"STUDENT".equals(student.getUserType())) {
+            return Result.fail("学生信息不存在");
+        }
         if (compName == null || compName.isBlank()) return Result.fail("请填写竞赛名称");
         if (awardLevel == null || awardLevel.isBlank()) return Result.fail("请选择获奖等级");
         if (certificatePath == null || !certificatePath.startsWith("/uploads/")) {
@@ -175,7 +183,7 @@ public class CreditService {
     @Transactional
     public Result<?> auditCollege(Long id, Map<String, String> body) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核学分");
-        CompCreditApp credit = creditMapper.selectById(id);
+        CompCreditApp credit = creditMapper.selectByIdForUpdate(id);
         if (credit == null) return Result.fail("学分申请不存在");
         if (!"PENDING_COLLEGE".equals(credit.getStatus())) return Result.fail("该申请当前不在学院审核环节");
 
@@ -227,11 +235,18 @@ public class CreditService {
     @Transactional
     public Result<?> auditSchool(Long id, Map<String, String> body) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以终审学分");
-        CompCreditApp credit = creditMapper.selectById(id);
+        CompCreditApp credit = creditMapper.selectByIdForUpdate(id);
         if (credit == null) return Result.fail("学分申请不存在");
         if (!"PENDING_SCHOOL".equals(credit.getStatus())) return Result.fail("该申请当前不在学校终审环节");
 
+        CompUser student = userMapper.selectByIdForUpdate(credit.getUserId());
+        if (student == null) return Result.fail("申请学生不存在");
+
         boolean pass = "true".equals(body.get("pass"));
+        if (pass && exceedsLimitForUser(
+                credit.getUserId(), credit.getCreditApply(), credit.getId())) {
+            return Result.fail("终审通过后将超过 15 学分认定上限");
+        }
         credit.setStatus(pass ? "APPROVED" : "REJECTED");
         credit.setSchoolAuditBy(UserContext.userId());
 
@@ -304,11 +319,22 @@ public class CreditService {
     }
 
     private boolean exceedsLimit(BigDecimal additional) {
-        BigDecimal approved = creditMapper.selectList(new LambdaQueryWrapper<CompCreditApp>()
-                        .eq(CompCreditApp::getUserId, UserContext.userId())
-                        .eq(CompCreditApp::getStatus, "APPROVED"))
-                .stream().map(CompCreditApp::getApprovedCredit)
-                .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return approved.add(additional).compareTo(new BigDecimal("15")) > 0;
+        return exceedsLimitForUser(UserContext.userId(), additional, null);
+    }
+
+    private boolean exceedsLimitForUser(Long userId, BigDecimal additional, Long excludeId) {
+        BigDecimal committedAndPending = creditMapper.selectList(
+                        new LambdaQueryWrapper<CompCreditApp>()
+                                .eq(CompCreditApp::getUserId, userId)
+                                .in(CompCreditApp::getStatus,
+                                        "PENDING_COLLEGE", "PENDING_SCHOOL", "APPROVED")
+                                .ne(excludeId != null, CompCreditApp::getId, excludeId))
+                .stream()
+                .map(item -> "APPROVED".equals(item.getStatus())
+                        && item.getApprovedCredit() != null
+                        ? item.getApprovedCredit() : item.getCreditApply())
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return committedAndPending.add(additional).compareTo(new BigDecimal("15")) > 0;
     }
 }

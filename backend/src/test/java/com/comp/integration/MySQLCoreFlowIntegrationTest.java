@@ -351,8 +351,11 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals(1, quotaRow.path("quota").asInt());
         assertEquals(0, quotaRow.path("remaining").asInt());
 
-        assertSuccess(postJson("/api/team/" + teamId + "/recommend", school,
-                Map.of("ok", "false", "reason", "释放测试名额")));
+        JsonNode downstreamReject = postJson("/api/team/" + teamId + "/recommend", school,
+                Map.of("ok", "false", "reason", "释放测试名额"));
+        assertEquals(400, downstreamReject.path("code").asInt());
+        assertTrue(downstreamReject.path("msg").asText().contains("已产生作品"));
+        executeSql("UPDATE comp_team SET status = 'REJECTED' WHERE id = " + teamId);
         assertSuccess(postJson("/api/team/" + secondTeamId + "/audit-college", college,
                 Map.of("pass", "true", "reason", "使用释放名额")));
 

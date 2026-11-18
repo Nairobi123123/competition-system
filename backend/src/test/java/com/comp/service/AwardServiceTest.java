@@ -74,7 +74,7 @@ class AwardServiceTest {
         award.setCertificatePath("/uploads/certificates/award.pdf");
 
         when(creditRuleMapper.selectCount(any())).thenReturn(1L);
-        when(teamMapper.selectById(9L)).thenReturn(approvedTeam());
+        when(teamMapper.selectByIdForUpdate(9L)).thenReturn(approvedTeam());
         when(ruleVersionService.teamRule(3L, null)).thenReturn(rule(1));
         CompReviewTask completed = new CompReviewTask();
         completed.setStatus("COMPLETED");
@@ -98,7 +98,7 @@ class AwardServiceTest {
         award.setId(5L);
         award.setTeamId(9L);
         award.setStatus("PENDING_SCHOOL");
-        when(awardMapper.selectById(5L)).thenReturn(award);
+        when(awardMapper.selectByIdForUpdate(5L)).thenReturn(award);
         when(teamMapper.selectById(9L)).thenReturn(approvedTeam());
 
         Result<?> result = service.auditSchool(5L, Map.of("pass", "true", "note", "证书真实"));

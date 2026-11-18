@@ -142,9 +142,10 @@ public class ReviewService {
         return Result.ok(task);
     }
 
+    @Transactional
     public Result<?> submit(Long taskId, Map<String, Object> body) {
         if (!UserContext.is("EXPERT")) return Result.fail("仅评审专家可以提交评分");
-        CompReviewTask task = reviewMapper.selectById(taskId);
+        CompReviewTask task = reviewMapper.selectByIdForUpdate(taskId);
         if (task == null) return Result.fail("评审任务不存在");
         if (!Objects.equals(task.getExpertId(), UserContext.userId())) return Result.fail("无权处理该评审任务");
         if (!"PENDING".equals(task.getStatus())) return Result.fail("评分已提交，不能重复修改");

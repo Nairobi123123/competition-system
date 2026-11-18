@@ -62,6 +62,7 @@ class CreditServiceTest {
     @Test
     void rejectsAwardCreditWhenStudentIsNotTeamMember() {
         loginStudent();
+        when(userMapper.selectByIdForUpdate(1L)).thenReturn(student());
         when(awardMapper.selectById(5L)).thenReturn(approvedAward());
         when(memberMapper.selectCount(any())).thenReturn(0L);
 
@@ -74,6 +75,7 @@ class CreditServiceTest {
     @Test
     void creditAmountAlwaysComesFromConfiguredRule() {
         loginStudent();
+        when(userMapper.selectByIdForUpdate(1L)).thenReturn(student());
         when(awardMapper.selectById(5L)).thenReturn(approvedAward());
         when(memberMapper.selectCount(any())).thenReturn(1L);
         when(creditMapper.selectOne(any())).thenReturn(null);
@@ -93,6 +95,7 @@ class CreditServiceTest {
     @Test
     void rejectedCreditApplicationIsReusedInsteadOfDuplicated() {
         loginStudent();
+        when(userMapper.selectByIdForUpdate(1L)).thenReturn(student());
         CompCreditApp rejected = new CompCreditApp();
         rejected.setId(7L);
         rejected.setAwardId(5L);
@@ -113,6 +116,30 @@ class CreditServiceTest {
         verify(creditMapper, org.mockito.Mockito.never()).insert(any());
     }
 
+    @Test
+    void pendingApplicationsCountTowardCreditLimit() {
+        loginStudent();
+        when(userMapper.selectByIdForUpdate(1L)).thenReturn(student());
+        when(awardMapper.selectById(5L)).thenReturn(approvedAward());
+        when(memberMapper.selectCount(any())).thenReturn(1L);
+        when(creditMapper.selectOne(any())).thenReturn(null);
+        when(ruleMapper.selectOne(any())).thenReturn(rule("3.0"));
+
+        CompCreditApp firstPending = new CompCreditApp();
+        firstPending.setStatus("PENDING_COLLEGE");
+        firstPending.setCreditApply(new BigDecimal("7.0"));
+        CompCreditApp secondPending = new CompCreditApp();
+        secondPending.setStatus("PENDING_SCHOOL");
+        secondPending.setCreditApply(new BigDecimal("7.0"));
+        when(creditMapper.selectList(any())).thenReturn(List.of(firstPending, secondPending));
+
+        Result<?> result = service.apply(5L);
+
+        assertEquals(400, result.getCode());
+        assertEquals("申请后将超过 15 学分认定上限", result.getMsg());
+        verify(creditMapper, org.mockito.Mockito.never()).insert(any());
+    }
+
     private CompAward approvedAward() {
         CompAward award = new CompAward();
         award.setId(5L);
@@ -120,6 +147,14 @@ class CreditServiceTest {
         award.setAwardLevel("国家级一等奖");
         award.setStatus("APPROVED");
         return award;
+    }
+
+    private com.comp.entity.CompUser student() {
+        com.comp.entity.CompUser student = new com.comp.entity.CompUser();
+        student.setId(1L);
+        student.setUserType("STUDENT");
+        student.setStatus(1);
+        return student;
     }
 
     private CompCreditRule rule(String value) {

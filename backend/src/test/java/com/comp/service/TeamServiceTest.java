@@ -69,7 +69,7 @@ class TeamServiceTest {
     @Test
     void invitedMemberMustAcceptBeforeTeacherIsNotified() {
         loginStudent(1L, 1L);
-        when(userMapper.selectById(1L)).thenReturn(student(1L, 1L));
+        when(userMapper.selectByIdForUpdate(1L)).thenReturn(student(1L, 1L));
         when(userMapper.selectById(10L)).thenReturn(teacher(10L));
         when(userMapper.selectById(2L)).thenReturn(student(2L, 1L));
         when(editionMapper.selectById(2L)).thenReturn(teamEdition());
