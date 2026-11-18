@@ -519,6 +519,97 @@ class MySQLCoreFlowIntegrationTest {
         assertSuccess(relogin);
     }
 
+    @Test
+    void systemAdminConfiguresOrganizationAndImportsStudents() throws Exception {
+        String sysAdmin = login("admin");
+        assertSuccess(putJson("/api/sys/school", sysAdmin, Map.of("name", "跨校测试大学")));
+        JsonNode school = getJson("/api/sys/school", sysAdmin);
+        assertEquals("跨校测试大学", school.path("data").path("name").asText());
+        ResponseEntity<byte[]> excelTemplate = exchangeBytes(
+                "/api/sys/import/students/template?format=xlsx", sysAdmin);
+        assertEquals(HttpStatus.OK, excelTemplate.getStatusCode());
+        assertNotNull(excelTemplate.getBody());
+        assertTrue(excelTemplate.getBody().length > 4);
+        assertEquals((byte) 'P', excelTemplate.getBody()[0]);
+        assertEquals((byte) 'K', excelTemplate.getBody()[1]);
+
+        JsonNode collegeResult = postJson("/api/sys/college", sysAdmin, Map.of(
+                "name", "跨校测试学院",
+                "shortName", "测试学院",
+                "dean", "测试院长",
+                "enabled", true
+        ));
+        assertSuccess(collegeResult);
+        long collegeId = collegeResult.path("data").path("id").asLong();
+
+        JsonNode majorResult = postJson("/api/sys/major", sysAdmin, Map.of(
+                "collegeId", collegeId,
+                "name", "跨校测试专业",
+                "enabled", true
+        ));
+        assertSuccess(majorResult);
+        long majorId = majorResult.path("data").path("id").asLong();
+
+        String csv = "\uFEFF" + String.join(",", List.of(
+                "学号", "姓名", "学院", "专业", "年级", "班级", "手机号", "邮箱")) + "\r\n"
+                + "IT2026001,导入学生甲,跨校测试学院,跨校测试专业,2026,测试2601,13800000001,a@example.com\r\n"
+                + "IT2026002,导入学生乙,跨校测试学院,不存在专业,2026,测试2601,13800000002,b@example.com\r\n";
+        byte[] csvBytes = csv.getBytes(StandardCharsets.UTF_8);
+        JsonNode preview = uploadImport(
+                "/api/sys/import/students/preview", sysAdmin, csvBytes, null);
+        assertSuccess(preview);
+        assertEquals(2, preview.path("data").path("totalRows").asInt());
+        assertEquals(1, preview.path("data").path("validRows").asInt());
+        assertEquals(1, preview.path("data").path("invalidRows").asInt());
+
+        JsonNode imported = uploadImport(
+                "/api/sys/import/students", sysAdmin, csvBytes, "Import@123");
+        assertSuccess(imported);
+        assertEquals(1, imported.path("data").path("created").asInt());
+        assertEquals(1, imported.path("data").path("skipped").asInt());
+
+        JsonNode importedLogin = postJson("/api/auth/login", null, Map.of(
+                "username", "IT2026001",
+                "password", "Import@123"
+        ));
+        assertSuccess(importedLogin);
+        assertTrue(importedLogin.path("data").path("user").path("mustChangePassword").asBoolean());
+        String importedToken = importedLogin.path("data").path("token").asText();
+        JsonNode blocked = getJson("/api/student/stats", importedToken);
+        assertEquals(403, blocked.path("code").asInt());
+
+        assertSuccess(postJson("/api/auth/change-password", importedToken, Map.of(
+                "oldPassword", "Import@123",
+                "newPassword", "Imported@123"
+        )));
+        JsonNode oldSession = getJson("/api/auth/me", importedToken);
+        assertEquals(401, oldSession.path("code").asInt());
+        JsonNode changedPasswordLogin = postJson("/api/auth/login", null, Map.of(
+                "username", "IT2026001",
+                "password", "Imported@123"
+        ));
+        assertSuccess(changedPasswordLogin);
+        assertFalse(changedPasswordLogin.path("data").path("user")
+                .path("mustChangePassword").asBoolean());
+        String changedToken = changedPasswordLogin.path("data").path("token").asText();
+        assertSuccess(getJson("/api/student/stats", changedToken));
+
+        assertSuccess(putJson("/api/sys/major/" + majorId, sysAdmin, Map.of(
+                "collegeId", collegeId,
+                "name", "跨校测试专业新版",
+                "enabled", true
+        )));
+        JsonNode users = getJson("/api/sys/users?keyword=IT2026001", sysAdmin);
+        assertEquals("跨校测试专业新版", users.path("data").get(0).path("major").asText());
+
+        assertSuccess(postJson("/api/sys/major/" + majorId + "/toggle?enabled=false",
+                sysAdmin, Map.of()));
+        JsonNode protectedDelete = exchangeJson(
+                HttpMethod.DELETE, "/api/sys/major/" + majorId, sysAdmin, null);
+        assertEquals(400, protectedDelete.path("code").asInt());
+        assertTrue(protectedDelete.path("msg").asText().contains("只能停用"));
+    }
+
     private String login(String username) throws Exception {
         JsonNode response = postJson("/api/auth/login", null,
                 Map.of("username", username, "password", "1234"));
@@ -557,6 +648,24 @@ class MySQLCoreFlowIntegrationTest {
                 return fileName;
             }
         });
+        ResponseEntity<String> response = restTemplate.exchange(
+                path, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+        assertNotNull(response.getBody());
+        return objectMapper.readTree(response.getBody());
+    }
+
+    private JsonNode uploadImport(String path, String token, byte[] bytes,
+                                  String initialPassword) throws Exception {
+        HttpHeaders headers = headers(token);
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", new ByteArrayResource(bytes) {
+            @Override
+            public String getFilename() {
+                return "students.csv";
+            }
+        });
+        if (initialPassword != null) body.add("initialPassword", initialPassword);
         ResponseEntity<String> response = restTemplate.exchange(
                 path, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
         assertNotNull(response.getBody());

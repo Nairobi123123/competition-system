@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
   { path: '/login', component: () => import('../views/Login.vue') },
+  { path: '/change-password', component: () => import('../views/ChangePassword.vue') },
   {
     path: '/',
     component: () => import('../layout/MainLayout.vue'),
@@ -45,7 +46,7 @@ const routes = [
       { path: 'expert/tasks', meta: { title: '评审任务' }, component: () => import('../views/expert/Tasks.vue') },
       // ===== 系统管理员 =====
       { path: 'sys/dashboard', meta: { title: '工作台' }, component: () => import('../views/sys/Dashboard.vue') },
-      { path: 'sys/org', meta: { title: '组织架构与账号' }, component: () => import('../views/sys/Org.vue') },
+      { path: 'sys/org', meta: { title: '组织架构与账号' }, component: () => import('../views/sys/OrgManagement.vue') },
       { path: 'sys/roles', meta: { title: '角色权限说明' }, component: () => import('../views/sys/Roles.vue') },
       { path: 'sys/dict', meta: { title: '数据字典说明' }, component: () => import('../views/sys/Dict.vue') },
       { path: 'sys/flow', meta: { title: '工作流说明' }, component: () => import('../views/sys/Flow.vue') },
@@ -82,6 +83,10 @@ router.beforeEach((to, from, next) => {
     return next('/login')
   }
   const home = roleHomes[user.userType]
+  if (user.mustChangePassword) {
+    return to.path === '/change-password' ? next() : next('/change-password')
+  }
+  if (to.path === '/change-password') return next(home)
   if (to.path === '/') return next(home)
   const rolePrefix = home.substring(0, home.indexOf('/', 1))
   if (!to.path.startsWith(rolePrefix)) return next(home)

@@ -50,8 +50,15 @@ public class AuthInterceptor implements HandlerInterceptor {
                         user.getRealName(),
                         user.getUserType(),
                         user.getCollegeId(),
-                        req.getRemoteAddr()
+                        req.getRemoteAddr(),
+                        Objects.equals(user.getMustChangePassword(), 1)
                 ));
+                if (Objects.equals(user.getMustChangePassword(), 1)
+                        && !"/api/auth/change-password".equals(req.getRequestURI())
+                        && !"/api/auth/me".equals(req.getRequestURI())) {
+                    reject(resp, 403, "首次登录必须修改密码");
+                    return false;
+                }
                 return true;
             } catch (Exception e) {
                 reject(resp, "登录已过期，请重新登录");
@@ -63,9 +70,13 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
 
     private void reject(HttpServletResponse resp, String message) throws Exception {
-        resp.setStatus(401);
+        reject(resp, 401, message);
+    }
+
+    private void reject(HttpServletResponse resp, int status, String message) throws Exception {
+        resp.setStatus(status);
         resp.setContentType("application/json;charset=utf-8");
-        resp.getWriter().write(om.writeValueAsString(Result.fail(401, message)));
+        resp.getWriter().write(om.writeValueAsString(Result.fail(status, message)));
     }
 
     @Override

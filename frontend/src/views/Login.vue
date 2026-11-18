@@ -82,7 +82,9 @@ async function onLogin() {
     localStorage.setItem('token', data.token)
     localStorage.setItem('user', JSON.stringify(data.user))
     ElMessage.success('登录成功，欢迎 ' + data.user.realName)
-    router.push(roleHomes[data.user.userType] || '/login')
+    router.push(data.user.mustChangePassword
+      ? '/change-password'
+      : roleHomes[data.user.userType] || '/login')
   } catch (e) {
   } finally {
     loading.value = false

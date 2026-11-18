@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -69,6 +70,7 @@ public class AuthService {
         if (newPassword.equals(oldPassword)) return Result.fail("新密码不能与原密码相同");
         user.setPassword(passwordService.encode(newPassword));
         user.setTokenVersion((user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1);
+        user.setMustChangePassword(0);
         userMapper.updateById(user);
         return Result.ok();
     }
@@ -93,6 +95,8 @@ public class AuthService {
         }
         result.put("major", user.getMajor());
         result.put("className", user.getClassName());
+        result.put("mustChangePassword",
+                Objects.equals(user.getMustChangePassword(), 1));
         return result;
     }
 }
