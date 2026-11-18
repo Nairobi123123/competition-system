@@ -129,7 +129,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import api from '../../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 
 const list = ref([])
@@ -191,7 +191,18 @@ function showDetail(team) {
 }
 
 async function audit(t, pass) {
-  await api.post(`/team/${t.id}/audit-college`, { pass: String(pass) })
+  let reason = ''
+  if (!pass) {
+    const result = await ElMessageBox.prompt(
+      `请输入驳回【${t.teamName}】报名的原因`,
+      '学院驳回',
+      { inputPlaceholder: '请填写需要学生修改的内容', inputValidator: value => Boolean(value?.trim()) || '请填写原因' }
+    )
+    reason = result.value.trim()
+  } else {
+    await ElMessageBox.confirm(`确认通过【${t.teamName}】的报名资格吗？`, '学院审核', { type: 'warning' })
+  }
+  await api.post(`/team/${t.id}/audit-college`, { pass: String(pass), reason })
   ElMessage.success(pass ? '已通过，进入校级推荐' : '已驳回')
   load()
 }

@@ -81,6 +81,25 @@ class WorkServiceTest {
     }
 
     @Test
+    void recommendedTeamCannotModifyReviewedWork() throws Exception {
+        UserContext.set(new UserContext.LoginUser(1L, "2023001", "学生", "STUDENT", 1L));
+        CompTeam team = new CompTeam();
+        team.setId(9L);
+        team.setLeaderId(1L);
+        team.setStatus("RECOMMENDED");
+        when(teamMapper.selectByIdForUpdate(9L)).thenReturn(team);
+
+        Result<?> result = service.upload(
+                new MockMultipartFile("file", "work.pdf", "application/pdf", new byte[]{1}),
+                9L,
+                "尝试修改已推荐作品"
+        );
+
+        assertEquals(400, result.getCode());
+        assertEquals("作品已完成评审和校级推荐，不能再修改", result.getMsg());
+    }
+
+    @Test
     void uploadCreatesCurrentVersionRecord() throws Exception {
         ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
         UserContext.set(new UserContext.LoginUser(1L, "2023001", "学生", "STUDENT", 1L));

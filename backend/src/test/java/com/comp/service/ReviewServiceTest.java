@@ -24,6 +24,10 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -96,6 +100,54 @@ class ReviewServiceTest {
         assertEquals("指导教师不能评审自己指导的队伍", result.getMsg());
     }
 
+    @Test
+    void expertSubmissionDoesNotAnnounceCompletionUntilAllReviewsAreDone() {
+        loginExpert(40L);
+        CompTeam team = approvedTeam();
+        CompReviewTask task = task(40L, "PENDING");
+        task.setId(6L);
+        task.setTeamId(9L);
+        when(reviewMapper.selectByIdForUpdate(6L)).thenReturn(task);
+        when(teamMapper.selectById(9L)).thenReturn(team);
+        when(ruleVersionService.teamRule(2L, null)).thenReturn(rule(2));
+        when(reviewMapper.selectList(any())).thenReturn(List.of(
+                task(40L, "COMPLETED"),
+                task(41L, "PENDING")
+        ));
+
+        Result<?> result = service.submit(6L, Map.of("score", 90, "comment", "继续等待第二位专家"));
+
+        assertEquals(200, result.getCode());
+        verify(workflowService, never()).notify(anyLong(), anyString(), anyString(),
+                eq("REVIEW"), anyLong());
+    }
+
+    @Test
+    void finalExpertSubmissionNotifiesTeamAndTeacher() {
+        loginExpert(41L);
+        CompTeam team = approvedTeam();
+        CompReviewTask task = task(41L, "PENDING");
+        task.setId(7L);
+        task.setTeamId(9L);
+        when(reviewMapper.selectByIdForUpdate(7L)).thenReturn(task);
+        when(teamMapper.selectById(9L)).thenReturn(team);
+        when(ruleVersionService.teamRule(2L, null)).thenReturn(rule(2));
+        when(reviewMapper.selectList(any())).thenReturn(List.of(
+                task(40L, "COMPLETED"),
+                task(41L, "COMPLETED")
+        ));
+
+        Result<?> result = service.submit(7L, Map.of("score", 95, "comment", "全部完成"));
+
+        assertEquals(200, result.getCode());
+        verify(workflowService).notify(eq(1L), eq("专家评审已完成"),
+                eq("队伍“流程测试队”的全部专家评审已完成，等待学校推荐"),
+                eq("REVIEW"), eq(7L));
+        verify(workflowService).notify(eq(10L), eq("指导队伍评审已完成"),
+                eq("队伍“流程测试队”的全部专家评审已完成，等待学校推荐"),
+                eq("REVIEW"), eq(7L));
+    }
+
     private void stubTeamAndWork(Long teamId, Long teacherId) {
         CompTeam team = new CompTeam();
         team.setId(teamId);
@@ -105,8 +157,20 @@ class ReviewServiceTest {
         CompWork work = new CompWork();
         work.setTeamId(teamId);
         work.setWorkTitle("测试作品");
+        work.setFilePath("works/test.pdf");
         when(teamMapper.selectByIdForUpdate(teamId)).thenReturn(team);
         when(workMapper.selectOne(any())).thenReturn(work);
+    }
+
+    private CompTeam approvedTeam() {
+        CompTeam team = new CompTeam();
+        team.setId(9L);
+        team.setEditionId(2L);
+        team.setLeaderId(1L);
+        team.setTeacherId(10L);
+        team.setTeamName("流程测试队");
+        team.setStatus("APPROVED");
+        return team;
     }
 
     private CompUser expert(Long id) {
@@ -141,5 +205,10 @@ class ReviewServiceTest {
 
     private void loginSchoolAdmin() {
         UserContext.set(new UserContext.LoginUser(30L, "s001", "管理员", "SCHOOL_ADMIN", null));
+    }
+
+    private void loginExpert(Long expertId) {
+        UserContext.set(new UserContext.LoginUser(
+                expertId, "expert" + expertId, "专家" + expertId, "EXPERT", null));
     }
 }

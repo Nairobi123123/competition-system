@@ -11,8 +11,8 @@
 
     <div v-if="activeTab === 'recommend'" class="panel">
       <h3>学院通过队伍与校级推荐</h3>
-      <p class="panel-tip">学院审核通过的队伍在这里进入推荐名单，或填写原因退回学院。</p>
-      <el-empty v-if="approvalTeams.length === 0" description="暂无等待校级推荐的队伍" />
+      <p class="panel-tip">学院通过后，队伍须提交作品并完成全部专家评审，学校才能推荐；推荐后进入获奖登记。</p>
+      <el-empty v-if="approvalTeams.length === 0" description="暂无处于评审或待推荐阶段的队伍" />
       <table v-else class="tbl">
         <thead>
         <tr>
@@ -30,11 +30,16 @@
           <td>{{ team.teacherName || '—' }}</td>
           <td>{{ fmtTime(team.createTime) }}</td>
           <td class="row-act">
-            <button class="btn btn-sm btn-teal" @click="recommend(team, true)">推荐</button>
-            <button v-if="!team.hasDownstream" class="btn btn-sm btn-red"
-                    @click="recommend(team, false)">退回</button>
-            <span v-else style="font-size:12px;color:var(--ink-3)" title="已产生作品、评审、获奖或经费数据">
-              已有下游数据
+            <template v-if="team.reviewCompleted">
+              <button class="btn btn-sm btn-teal" @click="recommend(team, true)">推荐</button>
+              <button v-if="!team.hasDownstream" class="btn btn-sm btn-red"
+                      @click="recommend(team, false)">退回</button>
+              <span v-else style="font-size:12px;color:var(--ink-3)" title="已产生作品、评审、获奖或经费数据">
+                已有下游数据
+              </span>
+            </template>
+            <span v-else style="font-size:12px;color:var(--ink-3)">
+              {{ reviewProgressText(team) }}
             </span>
           </td>
         </tr>
@@ -336,6 +341,15 @@ async function recommend(team, pass) {
   await api.post(`/team/${team.id}/recommend`, { ok: String(pass), reason })
   ElMessage.success(pass ? '已推荐该队伍' : '已退回该队伍')
   await loadAll()
+}
+
+function reviewProgressText(team) {
+  if (!team.hasWork) return '等待提交作品'
+  const assigned = Number(team.reviewAssigned || 0)
+  const required = Number(team.requiredReviewCount || 1)
+  const completed = Number(team.completedReviewCount || 0)
+  if (assigned < required) return `待分配评审 ${assigned}/${required}`
+  return `专家评审中 ${completed}/${required}`
 }
 
 function availableExperts(work) {

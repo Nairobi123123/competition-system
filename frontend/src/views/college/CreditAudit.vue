@@ -87,7 +87,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import api, { openProtectedFile } from '../../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const list = ref([])
 const page = ref(1)
@@ -135,7 +135,15 @@ function creditMeta(item) {
 }
 
 async function audit(c, pass) {
-  await api.post(`/credit/${c.id}/audit-college`, { pass: String(pass) })
+  let note = ''
+  if (!pass) {
+    const result = await ElMessageBox.prompt('请输入驳回学分申请的原因', '学分驳回',
+      { inputValidator: value => Boolean(value?.trim()) || '请填写原因' })
+    note = result.value.trim()
+  } else {
+    await ElMessageBox.confirm('确认通过该学分申请并提交学校终审吗？', '学院审核', { type: 'warning' })
+  }
+  await api.post(`/credit/${c.id}/audit-college`, { pass: String(pass), note })
   ElMessage.success(pass ? '已通过，进入教务处终审' : '已驳回')
   load()
 }

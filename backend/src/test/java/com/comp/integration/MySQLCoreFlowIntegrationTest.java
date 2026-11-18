@@ -169,8 +169,10 @@ class MySQLCoreFlowIntegrationTest {
                 Map.of("agree", "true")));
         assertSuccess(postJson("/api/team/" + teamId + "/audit-college", college,
                 Map.of("pass", "true", "reason", "学院通过")));
-        assertSuccess(postJson("/api/team/" + teamId + "/recommend", school,
-                Map.of("ok", "true")));
+        JsonNode recommendBeforeWork = postJson("/api/team/" + teamId + "/recommend", school,
+                Map.of("ok", "true"));
+        assertEquals(400, recommendBeforeWork.path("code").asInt());
+        assertTrue(recommendBeforeWork.path("msg").asText().contains("作品尚未提交"));
 
         Map<String, Object> editionUpdate = new HashMap<>();
         editionUpdate.put("id", 2);
@@ -230,6 +232,10 @@ class MySQLCoreFlowIntegrationTest {
         long reviewTaskId = findTaskId(tasks.path("data"), teamId);
         assertSuccess(postJson("/api/review/" + reviewTaskId + "/submit", expert,
                 Map.of("score", 90, "comment", "集成测试评分一")));
+        JsonNode recommendBeforeAllReviews = postJson("/api/team/" + teamId + "/recommend", school,
+                Map.of("ok", "true"));
+        assertEquals(400, recommendBeforeAllReviews.path("code").asInt());
+        assertTrue(recommendBeforeAllReviews.path("msg").asText().contains("评审尚未完成"));
 
         JsonNode awardBeforeAllReviews = postJson("/api/award", school, Map.of(
                 "teamId", teamId,
@@ -243,6 +249,8 @@ class MySQLCoreFlowIntegrationTest {
         long reviewTaskId2 = findTaskId(tasks2.path("data"), teamId);
         assertSuccess(postJson("/api/review/" + reviewTaskId2 + "/submit", expert2,
                 Map.of("score", 96, "comment", "集成测试评分二")));
+        assertSuccess(postJson("/api/team/" + teamId + "/recommend", school,
+                Map.of("ok", "true")));
         JsonNode scoreboard = getJson("/api/award/scoreboard", school);
         JsonNode teamScore = findTeam(scoreboard.path("data"), teamId);
         assertEquals(2, teamScore.path("completedCount").asInt());

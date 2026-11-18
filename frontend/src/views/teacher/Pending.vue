@@ -26,7 +26,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import api from '../../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 
 const list = ref([])
@@ -36,7 +36,18 @@ async function load() {
   list.value = data
 }
 async function audit(t, agree) {
-  await api.post(`/team/${t.id}/confirm-teacher`, { agree: String(agree) })
+  let reason = ''
+  if (!agree) {
+    const result = await ElMessageBox.prompt(
+      `请输入拒绝【${t.teamName}】指导申请的原因`,
+      '拒绝指导',
+      { inputPlaceholder: '例如：成员信息或选题需要调整', inputValidator: value => Boolean(value?.trim()) || '请填写原因' }
+    )
+    reason = result.value.trim()
+  } else {
+    await ElMessageBox.confirm(`确认指导【${t.teamName}】吗？`, '确认指导', { type: 'warning' })
+  }
+  await api.post(`/team/${t.id}/confirm-teacher`, { agree: String(agree), reason })
   ElMessage.success(agree ? '已确认指导，进入学院审核' : '已拒绝该指导邀请')
   load()
 }

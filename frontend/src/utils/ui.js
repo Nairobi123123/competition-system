@@ -13,7 +13,7 @@ export function teamStatus(s) {
     PENDING_MEMBER: { text: '组队中', cls: 'st-pending' },
     PENDING_TEACHER: { text: '待老师确认', cls: 'st-pending' },
     PENDING_COLLEGE: { text: '待学院审核', cls: 'st-pending' },
-    APPROVED: { text: '已通过', cls: 'st-pass' },
+    APPROVED: { text: '学院已通过·评审中', cls: 'st-pass' },
     RECOMMENDED: { text: '已推荐', cls: 'st-pass' },
     REJECTED: { text: '已驳回', cls: 'st-reject' },
     CANCELED: { text: '已取消', cls: 'st-info' },

@@ -51,7 +51,7 @@ public class AwardService {
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map.Entry<Long, List<CompReviewTask>> entry : grouped.entrySet()) {
             CompTeam team = teamMapper.selectById(entry.getKey());
-            if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
+            if (team == null || !"RECOMMENDED".equals(team.getStatus())) continue;
             CompEdition edition = editionMapper.selectById(team.getEditionId());
             ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(team));
             if (!aggregate.complete()) continue;
@@ -82,7 +82,7 @@ public class AwardService {
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map.Entry<Long, List<CompReviewTask>> entry : grouped.entrySet()) {
             CompTeam team = teamMapper.selectById(entry.getKey());
-            if (team == null || !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) continue;
+            if (team == null || !"RECOMMENDED".equals(team.getStatus())) continue;
             CompEdition edition = editionMapper.selectById(team.getEditionId());
             ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(team));
             Competition competition = edition == null ? null : competitionMapper.selectById(edition.getCompetitionId());
@@ -153,8 +153,8 @@ public class AwardService {
 
         CompTeam team = teamMapper.selectByIdForUpdate(award.getTeamId());
         if (team == null) return Result.fail("获奖队伍不存在");
-        if (!Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) {
-            return Result.fail("该队伍当前不能登记获奖");
+        if (!"RECOMMENDED".equals(team.getStatus())) {
+            return Result.fail("仅学校已完成推荐且评分完整的队伍可以登记获奖");
         }
         int requiredReviewCount = requiredReviewCount(team);
         List<CompReviewTask> tasks = activeReviewTasks(team.getId());
@@ -238,10 +238,12 @@ public class AwardService {
             return Result.fail("只能核验本学院获奖记录");
         }
         boolean pass = "true".equals(body.get("pass"));
+        String note = stringValue(body.get("note"));
+        if (!pass && note.isBlank()) return Result.fail("请填写学院驳回原因");
         award.setStatus(pass ? "PENDING_SCHOOL" : "REJECTED");
         award.setStatusChangedAt(LocalDateTime.now());
         award.setCollegeAuditBy(UserContext.userId());
-        award.setAuditNote(stringValue(body.get("note")));
+        award.setAuditNote(note);
         awardMapper.updateById(award);
         workflowService.notify(team.getLeaderId(), pass ? "获奖初核通过" : "获奖初核被驳回",
                 pass ? "获奖信息已进入学校复核" : "请补充或更正获奖材料", "AWARD", award.getId());
@@ -275,10 +277,12 @@ public class AwardService {
         if (!"PENDING_SCHOOL".equals(award.getStatus())) return Result.fail("该获奖记录当前不在学校复核环节");
 
         boolean pass = "true".equals(body.get("pass"));
+        String note = stringValue(body.get("note"));
+        if (!pass && note.isBlank()) return Result.fail("请填写学校驳回原因");
         award.setStatus(pass ? "APPROVED" : "REJECTED");
         award.setStatusChangedAt(LocalDateTime.now());
         award.setSchoolAuditBy(UserContext.userId());
-        award.setAuditNote(stringValue(body.get("note")));
+        award.setAuditNote(note);
         awardMapper.updateById(award);
 
         CompTeam team = teamMapper.selectById(award.getTeamId());
@@ -292,7 +296,7 @@ public class AwardService {
                 }
             } else {
                 workflowService.notify(team.getLeaderId(), "获奖认定被驳回",
-                        "驳回原因：" + stringValue(body.get("note")), "AWARD", award.getId());
+                        "驳回原因：" + note, "AWARD", award.getId());
             }
         }
 

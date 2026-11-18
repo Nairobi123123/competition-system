@@ -161,16 +161,19 @@ public class FundService {
         if (team == null || !Objects.equals(team.getTeacherId(), UserContext.userId())) {
             return Result.fail("只能审批自己指导队伍的经费");
         }
+        String normalizedNote = note == null ? "" : note.trim();
+        if (!pass && normalizedNote.isBlank()) return Result.fail("请填写教师驳回原因");
         app.setStatus(pass ? "PENDING_COLLEGE" : "REJECTED");
         app.setStatusChangedAt(LocalDateTime.now());
-        app.setAuditNote(note);
+        app.setAuditNote(normalizedNote);
         fundMapper.updateById(app);
 
         // 🔥 通知学生
         sendMessage(app.getApplicantId(), pass ? "经费报销进度更新" : "经费报销被驳回",
-                pass ? "您的报销申请已通过【指导教师】审核，正在等待学院审核。" : "您的报销申请被指导教师驳回，原因：" + note, "FUND");
+                pass ? "您的报销申请已通过【指导教师】审核，正在等待学院审核。"
+                        : "您的报销申请被指导教师驳回，原因：" + normalizedNote, "FUND");
         workflowService.record(pass ? "经费教师审核通过" : "经费教师审核驳回",
-                "FUND", id, note);
+                "FUND", id, normalizedNote);
 
         return Result.ok(pass ? "已通过，进入学院审核" : "已驳回");
     }
@@ -215,16 +218,19 @@ public class FundService {
         if (team == null || admin == null || !Objects.equals(team.getCollegeId(), admin.getCollegeId())) {
             return Result.fail("只能审批本学院队伍的经费");
         }
+        String normalizedNote = note == null ? "" : note.trim();
+        if (!pass && normalizedNote.isBlank()) return Result.fail("请填写学院驳回原因");
         app.setStatus(pass ? "PENDING_SCHOOL" : "REJECTED");
         app.setStatusChangedAt(LocalDateTime.now());
-        app.setAuditNote(note);
+        app.setAuditNote(normalizedNote);
         fundMapper.updateById(app);
 
         // 🔥 通知学生
         sendMessage(app.getApplicantId(), pass ? "经费报销进度更新" : "经费报销被驳回",
-                pass ? "您的报销申请已通过【学院】审核，正在等待学校财务终审。" : "您的报销申请被学院驳回，原因：" + note, "FUND");
+                pass ? "您的报销申请已通过【学院】审核，正在等待学校财务终审。"
+                        : "您的报销申请被学院驳回，原因：" + normalizedNote, "FUND");
         workflowService.record(pass ? "经费学院审核通过" : "经费学院审核驳回",
-                "FUND", id, note);
+                "FUND", id, normalizedNote);
 
         return Result.ok(pass ? "已通过，进入学校终审" : "已驳回");
     }
@@ -252,6 +258,8 @@ public class FundService {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("无权限");
         CompFundApp app = fundMapper.selectByIdForUpdate(id);
         if (app == null || !"PENDING_SCHOOL".equals(app.getStatus())) return Result.fail("状态不正确");
+        String normalizedNote = note == null ? "" : note.trim();
+        if (!pass && normalizedNote.isBlank()) return Result.fail("请填写学校驳回原因");
 
         if (pass) {
             CompTeam team = teamMapper.selectById(app.getTeamId());
@@ -273,14 +281,15 @@ public class FundService {
         }
         app.setStatus(pass ? "APPROVED" : "REJECTED");
         app.setStatusChangedAt(LocalDateTime.now());
-        app.setAuditNote(note);
+        app.setAuditNote(normalizedNote);
         fundMapper.updateById(app);
 
         // 🔥 通知学生
         sendMessage(app.getApplicantId(), pass ? "经费报销已通过终审" : "经费报销被驳回",
-                pass ? "您的报销申请已通过【学校】终审！请尽快前往经费报销页面，填写您的打款银行账户。" : "您的报销申请被学校驳回，原因：" + note, "FUND");
+                pass ? "您的报销申请已通过【学校】终审！请尽快前往经费报销页面，填写您的打款银行账户。"
+                        : "您的报销申请被学校驳回，原因：" + normalizedNote, "FUND");
         workflowService.record(pass ? "经费学校终审通过" : "经费学校终审驳回",
-                "FUND", id, note);
+                "FUND", id, normalizedNote);
 
         return Result.ok(pass ? "终审已通过，财务可打款" : "已驳回");
     }

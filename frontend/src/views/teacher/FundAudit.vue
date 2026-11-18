@@ -53,7 +53,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import api, { openProtectedFile } from '../../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 
 const list = ref([])
@@ -71,7 +71,15 @@ async function load() {
 }
 
 async function audit(item, pass) {
-  await api.post(`/fund/${item.id}/audit-teacher`, { pass: String(pass) })
+  let note = ''
+  if (!pass) {
+    const result = await ElMessageBox.prompt('请输入驳回经费申请的原因', '教师驳回',
+      { inputValidator: value => Boolean(value?.trim()) || '请填写原因' })
+    note = result.value.trim()
+  } else {
+    await ElMessageBox.confirm('确认通过该经费申请并提交学院审核吗？', '教师审核', { type: 'warning' })
+  }
+  await api.post(`/fund/${item.id}/audit-teacher`, { pass: String(pass), note })
   ElMessage.success(pass ? '审批通过，已进入学院审核' : '已驳回')
   load()
 }

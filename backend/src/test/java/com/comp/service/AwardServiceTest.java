@@ -115,7 +115,7 @@ class AwardServiceTest {
         team.setTeacherId(10L);
         team.setCollegeId(1L);
         team.setEditionId(3L);
-        team.setStatus("APPROVED");
+        team.setStatus("RECOMMENDED");
         return team;
     }
 

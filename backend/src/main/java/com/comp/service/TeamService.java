@@ -69,7 +69,10 @@ public class TeamService {
         memberIds.remove(userId);
         int maxTeamSize = normalizedMaxSize(edition, rule);
         if (rule.isTeam() == 0) {
-            if (!memberIds.isEmpty()) return Result.fail("个人赛不能添加队友");
+            if (!memberIds.isEmpty()) {
+                return Result.fail("当前届次“" + edition.getEditionName()
+                        + "”为个人赛，不能邀请队友");
+            }
             maxTeamSize = 1;
         }
         if (memberIds.size() + 1 > maxTeamSize) {
@@ -265,7 +268,10 @@ public class TeamService {
         CompEdition edition = editionMapper.selectById(team.getEditionId());
         RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
                 team.getEditionId(), team.getRuleVersionId());
-        if (rule.isTeam() == 0) return Result.fail("个人赛不能添加队友");
+        if (rule.isTeam() == 0) {
+            return Result.fail("当前届次“" + edition.getEditionName()
+                    + "”为个人赛，不能邀请队友");
+        }
         int maxTeamSize = normalizedMaxSize(edition, rule);
         if (activeMemberCount(teamId) + 1 > maxTeamSize) {
             return Result.fail("队伍人数不能超过 " + maxTeamSize + " 人");
@@ -346,7 +352,10 @@ public class TeamService {
         desiredIds.remove(team.getLeaderId());
         int maxSize = normalizedMaxSize(edition, currentRule);
         if (currentRule.isTeam() == 0) {
-            if (!desiredIds.isEmpty()) return Result.fail("个人赛不能添加队友");
+            if (!desiredIds.isEmpty()) {
+                return Result.fail("当前届次“" + edition.getEditionName()
+                        + "”为个人赛，不能邀请队友");
+            }
             maxSize = 1;
         }
         if (desiredIds.size() + 1 > maxSize) return Result.fail("队伍人数不能超过 " + maxSize + " 人");
@@ -497,10 +506,12 @@ public class TeamService {
         if (pending > 0) return Result.fail("仍有成员未接受邀请");
         if (accepted < minSize) return Result.fail("队伍人数不足，至少需要 " + minSize + " 人");
         boolean agree = "true".equals(body.get("agree"));
+        String reason = stringValue(body.get("reason"));
+        if (!agree && reason.isBlank()) return Result.fail("请填写拒绝指导的原因");
         team.setTeacherConfirm(agree ? 1 : 0);
         team.setStatus(agree ? "PENDING_COLLEGE" : "REJECTED");
         team.setStatusChangedAt(LocalDateTime.now());
-        if (!agree) team.setRejectReason("指导教师拒绝：" + body.getOrDefault("reason", "请调整队伍信息"));
+        if (!agree) team.setRejectReason("指导教师拒绝：" + reason);
         teamMapper.updateById(team);
         notifyTeamMembers(team, agree ? "指导教师已确认" : "指导邀请被拒绝",
                 agree ? "报名已进入学院审核" : "请查看驳回原因", "REG");
@@ -567,6 +578,13 @@ public class TeamService {
         for (Map<String, Object> row : rows) {
             Long teamId = (Long) row.get("id");
             row.put("hasDownstream", hasDownstreamBusiness(teamId));
+            CompTeam team = teamMapper.selectById(teamId);
+            ReviewState reviewState = team == null ? ReviewState.empty() : reviewState(team);
+            row.put("hasWork", reviewState.hasWork());
+            row.put("reviewAssigned", reviewState.assigned());
+            row.put("reviewCompleted", reviewState.complete());
+            row.put("requiredReviewCount", reviewState.required());
+            row.put("completedReviewCount", reviewState.completed());
         }
         return Result.ok(rows);
     }
@@ -582,18 +600,25 @@ public class TeamService {
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         boolean pass = "true".equals(body.get("ok"));
-        if (!pass && hasDownstreamBusiness(teamId)) {
-            return Result.fail("该队伍已产生作品、评审、获奖或经费数据，请通过正式撤销流程处理");
-        }
         if (pass && !"APPROVED".equals(team.getStatus())) {
             return Result.fail("仅学院已通过且尚未推荐的队伍可以推荐");
+        }
+        if (pass) {
+            ReviewState reviewState = reviewState(team);
+            String reviewError = reviewGateError(reviewState);
+            if (reviewError != null) return Result.fail(reviewError);
         }
         if (!pass && !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) {
             return Result.fail("当前队伍不能由学校退回");
         }
+        String reason = stringValue(body.get("reason"));
+        if (!pass && reason.isBlank()) return Result.fail("请填写校级退回原因");
+        if (!pass && hasDownstreamBusiness(teamId)) {
+            return Result.fail("该队伍已产生作品、评审、获奖或经费数据，请通过正式撤销流程处理");
+        }
         team.setStatus(pass ? "RECOMMENDED" : "REJECTED");
         team.setStatusChangedAt(LocalDateTime.now());
-        if (!pass) team.setRejectReason("校级审核不通过：" + body.getOrDefault("reason", "请补充材料"));
+        if (!pass) team.setRejectReason("校级审核不通过：" + reason);
         teamMapper.updateById(team);
         notifyTeamMembers(team, pass ? "校级推荐已通过" : "校级推荐已退回",
                 pass ? "队伍已进入推荐名单" : "请查看退回原因", "REG");
@@ -618,13 +643,15 @@ public class TeamService {
         }
         if (!"PENDING_COLLEGE".equals(team.getStatus())) return Result.fail("该队伍当前不在学院审核环节");
         boolean pass = "true".equals(body.get("pass"));
+        String reason = stringValue(body.get("reason"));
+        if (!pass && reason.isBlank()) return Result.fail("请填写学院退回原因");
         if (pass) {
             String quotaError = enforceCollegeQuota(team);
             if (quotaError != null) return Result.fail(quotaError);
         }
         team.setStatus(pass ? "APPROVED" : "REJECTED");
         team.setStatusChangedAt(LocalDateTime.now());
-        if (!pass) team.setRejectReason("学院审核不通过：" + body.getOrDefault("reason", "请补充报名材料"));
+        if (!pass) team.setRejectReason("学院审核不通过：" + reason);
         teamMapper.updateById(team);
         notifyTeamMembers(team, pass ? "学院报名审核通过" : "学院报名审核驳回",
                 pass ? "队伍可以提交参赛作品" : "请查看驳回原因", "REG");
@@ -961,6 +988,48 @@ public class TeamService {
         if (awards > 0) return true;
         return fundMapper.selectCount(new LambdaQueryWrapper<CompFundApp>()
                 .eq(CompFundApp::getTeamId, teamId)) > 0;
+    }
+
+    private ReviewState reviewState(CompTeam team) {
+        CompWork work = workMapper.selectOne(new LambdaQueryWrapper<CompWork>()
+                .eq(CompWork::getTeamId, team.getId()));
+        boolean hasWork = work != null && work.getFilePath() != null && !work.getFilePath().isBlank();
+        List<CompReviewTask> tasks = reviewTaskMapper.selectList(
+                new LambdaQueryWrapper<CompReviewTask>()
+                        .eq(CompReviewTask::getTeamId, team.getId())
+                        .in(CompReviewTask::getStatus, "PENDING", "COMPLETED"));
+        int required = ruleVersionService.teamRule(
+                team.getEditionId(), team.getRuleVersionId()).reviewExpertCount();
+        int completed = (int) tasks.stream()
+                .filter(task -> "COMPLETED".equals(task.getStatus()))
+                .count();
+        return new ReviewState(hasWork, tasks.size(), completed, required,
+                hasWork && tasks.size() >= required && completed >= required);
+    }
+
+    private String reviewGateError(ReviewState state) {
+        if (!state.hasWork()) return "作品尚未提交，不能进行校级推荐";
+        if (state.assigned() < state.required()) {
+            return "评审专家尚未分配完成（已分配 " + state.assigned()
+                    + " / 需要 " + state.required() + "）";
+        }
+        if (state.completed() < state.required()) {
+            return "专家评审尚未完成（已完成 " + state.completed()
+                    + " / 需要 " + state.required() + "）";
+        }
+        return null;
+    }
+
+    private record ReviewState(
+            boolean hasWork,
+            int assigned,
+            int completed,
+            int required,
+            boolean complete
+    ) {
+        private static ReviewState empty() {
+            return new ReviewState(false, 0, 0, 1, false);
+        }
     }
 
     private List<Map<String, Object>> teamWithNames(List<CompTeam> teams) {

@@ -226,14 +226,16 @@ public class CreditService {
         }
 
         boolean pass = "true".equals(body.get("pass"));
+        String note = stringValue(body.get("note"));
+        if (!pass && note.isBlank()) return Result.fail("请填写学院驳回原因");
         credit.setStatus(pass ? "PENDING_SCHOOL" : "REJECTED");
         credit.setStatusChangedAt(LocalDateTime.now());
         credit.setCollegeAuditBy(UserContext.userId());
 
         // 🔥 核心修复：只有在真的传了意见时，才追加，不覆盖原始证书信息
-        if (body.get("note") != null && !body.get("note").isEmpty()) {
+        if (!note.isBlank()) {
             String oldNote = credit.getAuditNote() == null ? "" : credit.getAuditNote();
-            credit.setAuditNote(oldNote + " | 学院意见:" + body.get("note"));
+            credit.setAuditNote(oldNote + " | 学院意见:" + note);
         }
 
         creditMapper.updateById(credit);
@@ -275,6 +277,8 @@ public class CreditService {
         if (student == null) return Result.fail("申请学生不存在");
 
         boolean pass = "true".equals(body.get("pass"));
+        String note = stringValue(body.get("note"));
+        if (!pass && note.isBlank()) return Result.fail("请填写学校驳回原因");
         if (pass && exceedsLimitForUser(
                 credit.getUserId(), credit.getCreditApply(), credit.getId())) {
             return Result.fail("终审通过后将超过 15 学分认定上限");
@@ -284,9 +288,9 @@ public class CreditService {
         credit.setSchoolAuditBy(UserContext.userId());
 
         // 🔥 核心修复：学校终审意见，并且防止覆盖证书信息
-        if (body.get("note") != null && !body.get("note").isEmpty()) {
+        if (!note.isBlank()) {
             String oldNote = credit.getAuditNote() == null ? "" : credit.getAuditNote();
-            credit.setAuditNote(oldNote + " | 学校意见:" + body.get("note")); // 修正为“学校意见”
+            credit.setAuditNote(oldNote + " | 学校意见:" + note);
         }
 
         if (pass) credit.setApprovedCredit(credit.getCreditApply());

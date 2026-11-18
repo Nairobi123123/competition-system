@@ -3,10 +3,15 @@ package com.comp.service;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
 import com.comp.entity.CompEdition;
+import com.comp.entity.CompReviewTask;
 import com.comp.entity.CompTeam;
 import com.comp.entity.CompTeamMember;
 import com.comp.entity.CompUser;
+import com.comp.entity.CompWork;
+import com.comp.mapper.CompAwardMapper;
 import com.comp.mapper.CompEditionMapper;
+import com.comp.mapper.CompCollegeMapper;
+import com.comp.mapper.CompFundAppMapper;
 import com.comp.mapper.CompReviewTaskMapper;
 import com.comp.mapper.CompTeamMapper;
 import com.comp.mapper.CompTeamMemberMapper;
@@ -48,6 +53,12 @@ class TeamServiceTest {
     private CompWorkMapper workMapper;
     @Mock
     private CompReviewTaskMapper reviewTaskMapper;
+    @Mock
+    private CompAwardMapper awardMapper;
+    @Mock
+    private CompFundAppMapper fundMapper;
+    @Mock
+    private CompCollegeMapper collegeMapper;
     @Mock
     private CompEditionMapper editionMapper;
     @Mock
@@ -118,6 +129,60 @@ class TeamServiceTest {
         assertEquals("仍有成员未接受邀请", result.getMsg());
     }
 
+    @Test
+    void schoolCannotRecommendBeforeWorkIsSubmitted() {
+        loginSchoolAdmin();
+        CompTeam team = approvedTeam();
+        stubRecommendation(team);
+        when(workMapper.selectOne(any())).thenReturn(null);
+        when(reviewTaskMapper.selectList(any())).thenReturn(List.of());
+        when(ruleVersionService.teamRule(2L, 7L)).thenReturn(defaultRule());
+
+        Result<?> result = service.recommend(99L, Map.of("ok", "true"));
+
+        assertEquals(400, result.getCode());
+        assertEquals("作品尚未提交，不能进行校级推荐", result.getMsg());
+        verify(teamMapper, never()).updateById(any());
+    }
+
+    @Test
+    void schoolCannotRecommendBeforeAllRequiredReviewsComplete() {
+        loginSchoolAdmin();
+        CompTeam team = approvedTeam();
+        stubRecommendation(team);
+        when(workMapper.selectOne(any())).thenReturn(submittedWork());
+        when(reviewTaskMapper.selectList(any())).thenReturn(List.of(
+                reviewTask("COMPLETED"),
+                reviewTask("PENDING")
+        ));
+        when(ruleVersionService.teamRule(2L, 7L)).thenReturn(defaultRule());
+
+        Result<?> result = service.recommend(99L, Map.of("ok", "true"));
+
+        assertEquals(400, result.getCode());
+        assertEquals("专家评审尚未完成（已完成 1 / 需要 2）", result.getMsg());
+        verify(teamMapper, never()).updateById(any());
+    }
+
+    @Test
+    void schoolCanRecommendAfterAllRequiredReviewsComplete() {
+        loginSchoolAdmin();
+        CompTeam team = approvedTeam();
+        stubRecommendation(team);
+        when(workMapper.selectOne(any())).thenReturn(submittedWork());
+        when(reviewTaskMapper.selectList(any())).thenReturn(List.of(
+                reviewTask("COMPLETED"),
+                reviewTask("COMPLETED")
+        ));
+        when(ruleVersionService.teamRule(2L, 7L)).thenReturn(defaultRule());
+
+        Result<?> result = service.recommend(99L, Map.of("ok", "true"));
+
+        assertEquals(200, result.getCode());
+        assertEquals("RECOMMENDED", team.getStatus());
+        verify(teamMapper).updateById(team);
+    }
+
     private CompEdition teamEdition() {
         CompEdition edition = new CompEdition();
         edition.setId(2L);
@@ -156,7 +221,46 @@ class TeamServiceTest {
         return user;
     }
 
+    private CompTeam approvedTeam() {
+        CompTeam team = new CompTeam();
+        team.setId(99L);
+        team.setEditionId(2L);
+        team.setRuleVersionId(7L);
+        team.setTeacherId(10L);
+        team.setCollegeId(1L);
+        team.setLeaderId(1L);
+        team.setTeamName("流程测试队");
+        team.setStatus("APPROVED");
+        return team;
+    }
+
+    private void stubRecommendation(CompTeam team) {
+        when(teamMapper.selectById(99L)).thenReturn(team);
+        when(editionMapper.selectByIdForUpdate(2L)).thenReturn(teamEdition());
+        when(teamMapper.selectByIdForUpdate(99L)).thenReturn(team);
+    }
+
+    private CompWork submittedWork() {
+        CompWork work = new CompWork();
+        work.setTeamId(99L);
+        work.setWorkTitle("流程测试作品");
+        work.setFilePath("works/flow-test.pdf");
+        return work;
+    }
+
+    private CompReviewTask reviewTask(String status) {
+        CompReviewTask task = new CompReviewTask();
+        task.setTeamId(99L);
+        task.setStatus(status);
+        return task;
+    }
+
     private void loginStudent(Long id, Long collegeId) {
         UserContext.set(new UserContext.LoginUser(id, "202300" + id, "学生" + id, "STUDENT", collegeId));
+    }
+
+    private void loginSchoolAdmin() {
+        UserContext.set(new UserContext.LoginUser(
+                30L, "s001", "学校管理员", "SCHOOL_ADMIN", null));
     }
 }

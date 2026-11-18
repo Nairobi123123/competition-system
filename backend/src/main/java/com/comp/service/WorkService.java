@@ -51,7 +51,10 @@ public class WorkService {
         if (team == null) return Result.fail("队伍不存在");
         if (!Objects.equals(team.getLeaderId(), UserContext.userId())) return Result.fail("仅队长可以提交作品");
 
-        if (!Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) {
+        if ("RECOMMENDED".equals(team.getStatus())) {
+            return Result.fail("作品已完成评审和校级推荐，不能再修改");
+        }
+        if (!"APPROVED".equals(team.getStatus())) {
             return Result.fail("报名尚未通过审核，请先完成报名修改和审批");
         }
 
