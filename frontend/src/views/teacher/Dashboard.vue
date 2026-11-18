@@ -38,6 +38,24 @@
         </tbody>
       </table>
     </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h3 style="margin:0">已退回待学生修改</h3>
+        <span style="color:var(--ink-3);font-size:12.5px">共 {{ returnedList.length }} 支</span>
+      </div>
+      <el-empty v-if="returnedList.length === 0" description="暂无已退回队伍" />
+      <table v-else class="tbl">
+        <thead><tr><th>队伍</th><th>当前状态</th><th>退回原因</th></tr></thead>
+        <tbody>
+        <tr v-for="team in returnedList" :key="team.teamId">
+          <td><b>{{ team.teamName }}</b></td>
+          <td><span class="badge st-reject">已退回</span></td>
+          <td>{{ team.rejectReason || '等待学生查看' }}</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
@@ -46,15 +64,21 @@ import { ref, computed, onMounted } from 'vue'
 import api from '../../api'
 
 const user = JSON.parse(localStorage.getItem('user') || '{}')
-const stats = ref({ pending: 0, totalTeams: 0, works: 0, awards: 0 })
+const stats = ref({ pending: 0, totalTeams: 0, returned: 0, works: 0, awards: 0 })
 const pendingList = ref([])
+const returnedList = ref([])
 
 const now = new Date()
 const greet = now.getHours() < 12 ? '上午好' : now.getHours() < 18 ? '下午好' : '晚上好'
 
 onMounted(async () => {
-  const [s, p] = await Promise.all([api.get('/teacher/stats'), api.get('/team/pending-teacher')])
+  const [s, p, works] = await Promise.all([
+    api.get('/teacher/stats'),
+    api.get('/team/pending-teacher'),
+    api.get('/teacher/works')
+  ])
   stats.value = s.data
   pendingList.value = p.data
+  returnedList.value = (works.data || []).filter(team => team.teamStatus === 'REJECTED')
 })
 </script>

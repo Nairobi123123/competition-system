@@ -29,6 +29,9 @@ public class TeacherService {
                 .eq(CompTeam::getTeacherId, teacherId).eq(CompTeam::getStatus, "PENDING_TEACHER"));
         long totalTeams = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getTeacherId, teacherId).eq(CompTeam::getTeacherConfirm, 1));
+        long returned = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
+                .eq(CompTeam::getTeacherId, teacherId)
+                .eq(CompTeam::getStatus, "REJECTED"));
         List<CompTeam> myTeams = teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getTeacherId, teacherId)
                 .eq(CompTeam::getTeacherConfirm, 1)
@@ -37,10 +40,13 @@ public class TeacherService {
         long works = myTeams.stream().filter(team -> workMapper.selectOne(new LambdaQueryWrapper<CompWork>()
                 .eq(CompWork::getTeamId, team.getId())) != null).count();
         long awards = awardMapper.selectCount(new LambdaQueryWrapper<CompAward>()
-                .inSql(CompAward::getTeamId, "SELECT id FROM comp_team WHERE teacher_id = " + teacherId));
+                .eq(CompAward::getStatus, "APPROVED")
+                .inSql(CompAward::getTeamId,
+                        "SELECT id FROM comp_team WHERE teacher_id = " + teacherId));
         Map<String, Object> result = new HashMap<>();
         result.put("pending", pending);
         result.put("totalTeams", totalTeams);
+        result.put("returned", returned);
         result.put("works", works);
         result.put("awards", awards);
         return Result.ok(result);
@@ -80,14 +86,16 @@ public class TeacherService {
 
         List<CompTeam> teams = teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                         .eq(CompTeam::getTeacherId, UserContext.userId())
-                        .eq(CompTeam::getTeacherConfirm, 1)
                         .ne(CompTeam::getStatus, "CANCELED")
+                        .orderByDesc(CompTeam::getId)
         );
 
         return Result.ok(teams.stream().map(team -> {
             Map<String, Object> row = new HashMap<>();
             row.put("teamId", team.getId());
             row.put("teamName", team.getTeamName());
+            row.put("teamStatus", team.getStatus());
+            row.put("rejectReason", team.getRejectReason());
             CompWork work = workMapper.selectOne(
                     new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, team.getId()));
             row.put("workTitle", work == null ? null : work.getWorkTitle());

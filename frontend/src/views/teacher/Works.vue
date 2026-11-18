@@ -12,7 +12,13 @@
             <td>{{ fmtTime(w.submitTime) || '—' }}</td>
             <td>{{ w.version ? `v${w.version}` : '—' }}<span v-if="w.versionCount > 1" style="color:var(--ink-3)"> / 共 {{ w.versionCount }} 版</span></td>
             <td>
-              <span class="badge" :class="w.workTitle ? 'st-pass' : 'st-pending'">{{ w.workTitle ? '已提交' : '待上传' }}</span>
+              <span class="badge" :class="teamStatus(w.teamStatus).cls">{{ teamStatus(w.teamStatus).text }}</span>
+              <div v-if="w.rejectReason" style="color:var(--danger);font-size:12px;margin-top:5px">
+                {{ w.rejectReason }}
+              </div>
+              <div v-else style="color:var(--ink-3);font-size:12px;margin-top:5px">
+                {{ w.hasFile ? '作品已提交' : '作品待上传' }}
+              </div>
             </td>
             <td class="row-act">
               <button v-if="w.hasFile" class="btn btn-sm btn-ghost" @click="downloadWork(w)">查看材料</button>
@@ -46,7 +52,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import api, { downloadAuthenticatedFile } from '../../api'
-import { fmtTime } from '../../utils/ui'
+import { fmtTime, teamStatus } from '../../utils/ui'
 
 const list = ref([])
 const versionDialog = ref(false)

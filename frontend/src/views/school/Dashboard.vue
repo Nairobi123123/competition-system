@@ -13,6 +13,7 @@
       <div class="stat"><div class="ic ic-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 6H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6"/></svg></div><div><div class="num">{{ stats.approvedCredits }}</div><div class="lbl">已认学分</div></div></div>
       <div class="stat"><div class="ic ic-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></div><div><div class="num">{{ stats.approvedTeams }}</div><div class="lbl">已推荐队伍</div></div></div>
       <div class="stat"><div class="ic ic-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/></svg></div><div><div class="num">{{ stats.pendingSchool }}</div><div class="lbl">待校级推荐</div></div></div>
+      <div class="stat"><div class="ic ic-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="9"/></svg></div><div><div class="num">{{ stats.inReviewTeams }}</div><div class="lbl">作品评审中</div></div></div>
     </div>
 
     <div class="panel">
@@ -51,7 +52,7 @@ import { ElMessage } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 
 const stats = ref({
-  totalTeams: 0, approvedTeams: 0, pendingSchool: 0,
+  totalTeams: 0, approvedTeams: 0, pendingSchool: 0, inReviewTeams: 0,
   awards: 0, approvedCredits: 0
 })
 const reminderLogs = ref([])
