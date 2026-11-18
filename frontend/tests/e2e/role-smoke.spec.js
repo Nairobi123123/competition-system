@@ -1,0 +1,88 @@
+import { test, expect } from '@playwright/test'
+
+const roles = [
+  {
+    role: '学生',
+    username: '2023001',
+    home: '/student/dashboard',
+    paths: ['/student/contests', '/student/teams', '/student/awards', '/student/credits', '/student/messages']
+  },
+  {
+    role: '教师',
+    username: 't001',
+    home: '/teacher/dashboard',
+    paths: ['/teacher/pending', '/teacher/teams', '/teacher/works', '/teacher/achievements']
+  },
+  {
+    role: '学院管理员',
+    username: 'c001',
+    home: '/college/dashboard',
+    paths: ['/college/register', '/college/award', '/college/credit', '/college/fund', '/college/stats']
+  },
+  {
+    role: '学校管理员',
+    username: 's001',
+    home: '/school/dashboard',
+    paths: ['/school/contests', '/school/editions', '/school/register', '/school/award', '/school/credit', '/school/stats']
+  },
+  {
+    role: '评审专家',
+    username: 'e001',
+    home: '/expert/tasks',
+    paths: ['/expert/tasks']
+  },
+  {
+    role: '系统管理员',
+    username: 'admin',
+    home: '/sys/dashboard',
+    paths: ['/sys/org', '/sys/roles', '/sys/dict', '/sys/flow', '/sys/logs']
+  }
+]
+
+for (const account of roles) {
+  test(`${account.role}登录并访问主要页面`, async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', error => pageErrors.push(error.message))
+
+    await page.goto('/login')
+    await page.locator('.test-account').filter({ hasText: account.username }).click()
+    const [loginResponse] = await Promise.all([
+      page.waitForResponse(response =>
+        response.url().includes('/api/auth/login') && response.request().method() === 'POST'
+      ),
+      page.getByRole('button', { name: /登\s*录/ }).click()
+    ])
+    expect(loginResponse.status()).toBe(200)
+    const loginBody = await loginResponse.json()
+    expect(loginBody.code, JSON.stringify(loginBody)).toBe(200)
+    await expect(page).toHaveURL(new RegExp(escapeRegex(account.home) + '$'))
+    await expect(page.locator('.role-tag')).toContainText(account.role)
+
+    for (const path of account.paths) {
+      await page.goto(path)
+      await expect(page).toHaveURL(new RegExp(escapeRegex(path) + '$'))
+      await expect(page.locator('.content')).toBeVisible()
+      await expect(page.locator('.content')).not.toContainText('无法连接后端服务')
+    }
+
+    if (account.username === 's001') {
+      await page.goto('/school/dashboard')
+      await expect(page.getByText('截止与待办提醒')).toBeVisible()
+      await expect(page.getByRole('button', { name: '立即执行提醒' })).toBeVisible()
+    }
+    if (account.username === 'c001') {
+      await page.goto('/college/register')
+      await expect(page.getByText('学院报名审核')).toBeVisible()
+    }
+    if (account.username === '2023001') {
+      await page.goto('/student/teams')
+      await expect(page.getByRole('heading', { name: '我的队伍' })).toBeVisible()
+    }
+
+    expect(pageErrors).toEqual([])
+  })
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}

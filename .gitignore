@@ -10,6 +10,8 @@ target/
 # Frontend dependencies and build output
 frontend/node_modules/
 frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
 
 # Runtime logs and debugging artifacts
 *.log
