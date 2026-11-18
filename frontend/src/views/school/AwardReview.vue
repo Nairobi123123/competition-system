@@ -39,6 +39,15 @@
         </tr>
         </tbody>
       </table>
+      <el-pagination
+          v-if="total > size"
+          v-model:current-page="page"
+          :page-size="size"
+          :total="total"
+          layout="prev, pager, next, total"
+          style="margin-top:16px;justify-content:flex-end"
+          @current-change="load"
+      />
     </div>
   </div>
 </template>
@@ -49,7 +58,14 @@ import api, { openProtectedFile } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 const list = ref([])
-async function load() { const { data } = await api.get('/award/pending-school'); list.value = data }
+const page = ref(1)
+const size = 20
+const total = ref(0)
+async function load() {
+  const { data } = await api.get('/award/pending-school/page', { params: { page: page.value, size } })
+  list.value = data.records || []
+  total.value = data.total || 0
+}
 onMounted(load)
 async function audit(row, pass) {
   let note = ''

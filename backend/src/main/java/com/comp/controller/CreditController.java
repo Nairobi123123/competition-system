@@ -2,6 +2,7 @@ package com.comp.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
+import com.comp.dto.PageResult;
 import com.comp.common.UserContext;
 import com.comp.entity.*;
 import com.comp.mapper.*;
@@ -59,6 +60,13 @@ public class CreditController {
         return creditService.pendingCollege();
     }
 
+    @GetMapping("/pending-college/page")
+    public Result<PageResult<Map<String, Object>>> pendingCollegePage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return creditService.pendingCollegePage(page, size);
+    }
+
     @PostMapping("/{id}/audit-college")
     public Result<?> auditCollege(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return creditService.auditCollege(id, body);
@@ -67,6 +75,13 @@ public class CreditController {
     @GetMapping("/pending-school")
     public Result<List<Map<String, Object>>> pendingSchool() {
         return creditService.pendingSchool();
+    }
+
+    @GetMapping("/pending-school/page")
+    public Result<PageResult<Map<String, Object>>> pendingSchoolPage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return creditService.pendingSchoolPage(page, size);
     }
 
     @PostMapping("/{id}/audit-school")

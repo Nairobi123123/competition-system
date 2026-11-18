@@ -2,6 +2,7 @@ package com.comp.controller;
 
 import com.comp.common.Result;
 import com.comp.dto.UserView;
+import com.comp.dto.PageResult;
 import com.comp.entity.CompUser;
 import com.comp.service.ReviewService;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,13 @@ public class ReviewController {
     @GetMapping("/my")
     public Result<List<Map<String, Object>>> myTasks() {
         return reviewService.myTasks();
+    }
+
+    @GetMapping("/my/page")
+    public Result<PageResult<Map<String, Object>>> myTasksPage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return reviewService.myTasksPage(page, size);
     }
 
     @GetMapping("/experts")

@@ -15,6 +15,15 @@
           </tr>
         </tbody>
       </table>
+      <el-pagination
+          v-if="total > size"
+          v-model:current-page="page"
+          :page-size="size"
+          :total="total"
+          layout="prev, pager, next, total"
+          style="margin-top:16px;justify-content:flex-end"
+          @current-change="load"
+      />
       <p style="color:var(--ink-3);font-size:12.5px;margin-top:12px;">关键业务操作与审批留痕，数据变更可追溯（需求文档安全要求章节）。</p>
     </div>
   </div>
@@ -26,8 +35,13 @@ import api from '../../api'
 import { fmtTime } from '../../utils/ui'
 
 const list = ref([])
-onMounted(async () => {
-  const { data } = await api.get('/sys/logs')
-  list.value = data
-})
+const page = ref(1)
+const size = 20
+const total = ref(0)
+onMounted(load)
+async function load() {
+  const { data } = await api.get('/sys/logs/page', { params: { page: page.value, size } })
+  list.value = data.records || []
+  total.value = data.total || 0
+}
 </script>

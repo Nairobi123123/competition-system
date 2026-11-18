@@ -75,6 +75,15 @@
       </tr>
       </tbody>
     </table>
+    <el-pagination
+        v-if="total > size"
+        v-model:current-page="page"
+        :page-size="size"
+        :total="total"
+        layout="prev, pager, next, total"
+        style="margin-top:16px;justify-content:flex-end"
+        @current-change="load"
+    />
   </div>
 </template>
 
@@ -83,6 +92,9 @@ import { ref, computed, onMounted } from 'vue'
 import api from '../../api'
 
 const list = ref([])
+const page = ref(1)
+const size = 20
+const total = ref(0)
 const selectedComp = ref('')
 
 const comps = computed(() => {
@@ -101,8 +113,9 @@ const totalAmount = computed(() => {
 onMounted(load)
 
 async function load() {
-  const { data } = await api.get('/fund/approved-list')
-  list.value = data || []
+  const { data } = await api.get('/fund/approved-list/page', { params: { page: page.value, size } })
+  list.value = data.records || []
+  total.value = data.total || 0
 }
 
 function exportExcel() {

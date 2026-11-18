@@ -37,6 +37,15 @@
         </tr>
         </tbody>
       </table>
+      <el-pagination
+          v-if="total > size"
+          v-model:current-page="page"
+          :page-size="size"
+          :total="total"
+          layout="prev, pager, next, total"
+          style="margin-top:16px;justify-content:flex-end"
+          @current-change="load"
+      />
     </div>
   </div>
 </template>
@@ -48,13 +57,17 @@ import { ElMessage } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 
 const list = ref([])
+const page = ref(1)
+const size = 20
+const total = ref(0)
 
 onMounted(load)
 
 async function load() {
   // 调用教师端的待审批接口
-  const { data } = await api.get('/fund/pending-teacher')
-  list.value = data
+  const { data } = await api.get('/fund/pending-teacher/page', { params: { page: page.value, size } })
+  list.value = data.records || []
+  total.value = data.total || 0
 }
 
 async function audit(item, pass) {

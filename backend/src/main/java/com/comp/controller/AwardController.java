@@ -1,6 +1,7 @@
 package com.comp.controller;
 
 import com.comp.common.Result;
+import com.comp.dto.PageResult;
 import com.comp.entity.CompAward;
 import com.comp.service.AwardService;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,13 @@ public class AwardController {
         return awardService.pendingCollege();
     }
 
+    @GetMapping("/pending-college/page")
+    public Result<PageResult<Map<String, Object>>> pendingCollegePage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return awardService.pendingCollegePage(page, size);
+    }
+
     @PostMapping("/{id}/audit-college")
     public Result<?> auditCollege(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return awardService.auditCollege(id, body);
@@ -56,6 +64,13 @@ public class AwardController {
     @GetMapping("/pending-school")
     public Result<List<Map<String, Object>>> pendingSchool() {
         return awardService.pendingSchool();
+    }
+
+    @GetMapping("/pending-school/page")
+    public Result<PageResult<Map<String, Object>>> pendingSchoolPage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return awardService.pendingSchoolPage(page, size);
     }
 
     @PostMapping("/{id}/audit-school")

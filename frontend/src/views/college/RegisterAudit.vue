@@ -85,6 +85,15 @@
         </tr>
         </tbody>
       </table>
+      <el-pagination
+          v-if="total > size"
+          v-model:current-page="page"
+          :page-size="size"
+          :total="total"
+          layout="prev, pager, next, total"
+          style="margin-top:16px;justify-content:flex-end"
+          @current-change="load"
+      />
     </div>
 
     <!-- 🔥 详情弹窗 -->
@@ -124,6 +133,9 @@ import { fmtTime } from '../../utils/ui'
 
 const list = ref([])
 const quotas = ref([])
+const page = ref(1)
+const size = 20
+const total = ref(0)
 const filterOptions = ref([])
 const selectedCompId = ref('')
 const selectedEditionId = ref('') // 🔥 选中的届次ID
@@ -155,10 +167,11 @@ onMounted(async () => {
 
 async function load() {
   const [teamResult, quotaResult] = await Promise.all([
-    api.get('/team/pending-college'),
+    api.get('/team/pending-college/page', { params: { page: page.value, size } }),
     api.get('/team/college-quota')
   ])
-  list.value = teamResult.data
+  list.value = teamResult.data.records || []
+  total.value = teamResult.data.total || 0
   quotas.value = quotaResult.data || []
 }
 

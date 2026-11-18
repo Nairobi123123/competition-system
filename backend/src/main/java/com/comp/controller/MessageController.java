@@ -1,6 +1,7 @@
 package com.comp.controller;
 
 import com.comp.common.Result;
+import com.comp.dto.PageResult;
 import com.comp.entity.CompMessage;
 import com.comp.service.MessageService;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,12 @@ public class MessageController {
     @GetMapping("/my")
     public Result<List<CompMessage>> my() {
         return messageService.my();
+    }
+
+    @GetMapping("/my/page")
+    public Result<PageResult<CompMessage>> myPage(@RequestParam(defaultValue = "1") int page,
+                                                  @RequestParam(defaultValue = "20") int size) {
+        return messageService.myPage(page, size);
     }
 
     @GetMapping("/unread-count")

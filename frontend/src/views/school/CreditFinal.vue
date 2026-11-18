@@ -34,6 +34,15 @@
         </tr>
         </tbody>
       </table>
+      <el-pagination
+          v-if="total > size"
+          v-model:current-page="page"
+          :page-size="size"
+          :total="total"
+          layout="prev, pager, next, total"
+          style="margin-top:16px;justify-content:flex-end"
+          @current-change="load"
+      />
     </div>
 
     <!-- 🔥 详情弹窗 -->
@@ -81,6 +90,9 @@ import api, { openProtectedFile } from '../../api'
 import { ElMessage } from 'element-plus'
 
 const list = ref([])
+const page = ref(1)
+const size = 20
+const total = ref(0)
 const detailDialog = ref(false)
 const currentItem = ref(null)
 
@@ -88,8 +100,9 @@ onMounted(load)
 
 async function load() {
   // 调用学校端的待终审接口
-  const { data } = await api.get('/credit/pending-school')
-  list.value = data
+  const { data } = await api.get('/credit/pending-school/page', { params: { page: page.value, size } })
+  list.value = data.records || []
+  total.value = data.total || 0
 }
 
 function showDetail(item) {

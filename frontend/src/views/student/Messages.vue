@@ -14,6 +14,15 @@
       <div v-if="list.length" style="margin-top:12px;text-align:right;">
         <button class="btn btn-sm btn-ghost" @click="readAll">全部标记已读</button>
       </div>
+      <el-pagination
+          v-if="total > size"
+          v-model:current-page="page"
+          :page-size="size"
+          :total="total"
+          layout="prev, pager, next, total"
+          style="margin-top:16px;justify-content:flex-end"
+          @current-change="load"
+      />
     </div>
   </div>
 </template>
@@ -25,11 +34,15 @@ import { ElMessage } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 
 const list = ref([])
+const page = ref(1)
+const size = 15
+const total = ref(0)
 onMounted(load)
 
 async function load() {
-  const { data } = await api.get('/message/my')
-  list.value = data
+  const { data } = await api.get('/message/my/page', { params: { page: page.value, size } })
+  list.value = data.records || []
+  total.value = data.total || 0
 }
 
 async function read(m) {

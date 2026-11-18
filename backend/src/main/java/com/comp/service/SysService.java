@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
 import com.comp.dto.UserView;
+import com.comp.dto.PageResult;
 import com.comp.entity.CompAuditLog;
 import com.comp.entity.CompCollege;
 import com.comp.entity.CompMajor;
@@ -14,6 +15,7 @@ import com.comp.mapper.CompMajorMapper;
 import com.comp.mapper.CompUserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -148,5 +150,29 @@ public class SysService {
             row.put("userName", user == null ? "" : user.getRealName());
             return row;
         }).collect(Collectors.toList()));
+    }
+
+    public Result<PageResult<Map<String, Object>>> logsPage(int page, int size) {
+        if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以查看操作日志");
+        Page<CompAuditLog> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        logMapper.selectPage(paging, new LambdaQueryWrapper<CompAuditLog>()
+                .orderByDesc(CompAuditLog::getId));
+        Set<Long> userIds = paging.getRecords().stream().map(CompAuditLog::getUserId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, CompUser> users = userIds.isEmpty() ? Map.of()
+                : userMapper.selectBatchIds(userIds).stream()
+                .collect(Collectors.toMap(CompUser::getId, user -> user));
+        List<Map<String, Object>> rows = paging.getRecords().stream().map(log -> {
+            Map<String, Object> row = new HashMap<>();
+            row.put("id", log.getId());
+            row.put("action", log.getAction());
+            row.put("bizType", log.getBizType());
+            row.put("detail", log.getDetail());
+            row.put("createTime", log.getCreateTime());
+            CompUser user = users.get(log.getUserId());
+            row.put("userName", user == null ? "" : user.getRealName());
+            return row;
+        }).toList();
+        return Result.ok(PageResult.of(rows, paging));
     }
 }

@@ -3,6 +3,7 @@ package com.comp.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
+import com.comp.dto.PageResult;
 import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -201,6 +203,19 @@ public class AwardService {
                 .collect(Collectors.toList()));
     }
 
+    public Result<PageResult<Map<String, Object>>> pendingCollegePage(int page, int size) {
+        if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以初核获奖");
+        CompUser admin = userMapper.selectById(UserContext.userId());
+        if (admin == null || admin.getCollegeId() == null) return Result.fail("学院管理员未绑定学院");
+        Page<CompAward> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        awardMapper.selectPage(paging, new LambdaQueryWrapper<CompAward>()
+                .eq(CompAward::getStatus, "PENDING_COLLEGE")
+                .inSql(CompAward::getTeamId,
+                        "SELECT id FROM comp_team WHERE college_id = " + admin.getCollegeId())
+                .orderByDesc(CompAward::getId));
+        return Result.ok(PageResult.of(withTeamInfo(paging.getRecords()), paging));
+    }
+
     @Transactional
     public Result<?> auditCollege(Long id, Map<String, String> body) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以初核获奖");
@@ -230,6 +245,15 @@ public class AwardService {
                 .eq(CompAward::getStatus, "PENDING_SCHOOL")
                 .orderByDesc(CompAward::getId));
         return Result.ok(withTeamInfo(awards));
+    }
+
+    public Result<PageResult<Map<String, Object>>> pendingSchoolPage(int page, int size) {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以复核获奖");
+        Page<CompAward> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        awardMapper.selectPage(paging, new LambdaQueryWrapper<CompAward>()
+                .eq(CompAward::getStatus, "PENDING_SCHOOL")
+                .orderByDesc(CompAward::getId));
+        return Result.ok(PageResult.of(withTeamInfo(paging.getRecords()), paging));
     }
 
     @Transactional

@@ -2,6 +2,7 @@ package com.comp.controller;
 
 import com.comp.common.Result;
 import com.comp.dto.UserView;
+import com.comp.dto.PageResult;
 import com.comp.entity.CompUser;
 import com.comp.service.SysService;
 import lombok.RequiredArgsConstructor;
@@ -51,5 +52,11 @@ public class SysController {
     @GetMapping("/logs")
     public Result<List<Map<String, Object>>> logs() {
         return sysService.logs();
+    }
+
+    @GetMapping("/logs/page")
+    public Result<PageResult<Map<String, Object>>> logsPage(@RequestParam(defaultValue = "1") int page,
+                                                            @RequestParam(defaultValue = "20") int size) {
+        return sysService.logsPage(page, size);
     }
 }

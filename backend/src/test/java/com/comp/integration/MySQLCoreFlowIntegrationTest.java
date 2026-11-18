@@ -411,6 +411,30 @@ class MySQLCoreFlowIntegrationTest {
         JsonNode users = getJson("/api/sys/users", sysAdmin);
         assertSuccess(users);
         assertFalse(users.path("data").get(0).has("password"));
+
+        ResponseEntity<byte[]> registrationExport = exchangeBytes(
+                "/api/export/registrations?editionId=2", school);
+        assertEquals(HttpStatus.OK, registrationExport.getStatusCode());
+        byte[] csv = registrationExport.getBody();
+        assertNotNull(csv);
+        assertTrue(csv.length > 3);
+        assertEquals((byte) 0xEF, csv[0]);
+        assertEquals((byte) 0xBB, csv[1]);
+        assertEquals((byte) 0xBF, csv[2]);
+        String csvText = new String(csv, StandardCharsets.UTF_8);
+        assertTrue(csvText.contains("竞赛,届次,队伍,状态"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exchangeBytes(
+                "/api/export/registrations?collegeId=2", college).getStatusCode());
+
+        JsonNode logsPage = getJson("/api/sys/logs/page?page=1&size=5", sysAdmin);
+        assertSuccess(logsPage);
+        assertEquals(1, logsPage.path("data").path("page").asInt());
+        assertTrue(logsPage.path("data").path("records").size() <= 5);
+
+        JsonNode messagePage = getJson("/api/message/my/page?page=1&size=5", student1);
+        assertSuccess(messagePage);
+        assertTrue(messagePage.path("data").path("records").size() <= 5);
     }
 
     private String login(String username) throws Exception {

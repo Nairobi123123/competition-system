@@ -2,6 +2,7 @@ package com.comp.controller;
 
 import com.comp.common.Result;
 import com.comp.dto.UserView;
+import com.comp.dto.PageResult;
 import com.comp.service.TeamService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -89,6 +90,13 @@ public class TeamController {
     @GetMapping("/pending-college")
     public Result<List<Map<String, Object>>> pendingCollege() {
         return teamService.pendingCollege();
+    }
+
+    @GetMapping("/pending-college/page")
+    public Result<PageResult<Map<String, Object>>> pendingCollegePage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return teamService.pendingCollegePage(page, size);
     }
 
     @GetMapping("/college-quota")

@@ -1,6 +1,7 @@
 package com.comp.controller;
 
 import com.comp.common.Result;
+import com.comp.dto.PageResult;
 import com.comp.entity.CompFundApp;
 import com.comp.service.FundService;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,13 @@ public class FundController {
         return fundService.pendingTeacher();
     }
 
+    @GetMapping("/pending-teacher/page")
+    public Result<PageResult<Map<String, Object>>> pendingTeacherPage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return fundService.pendingTeacherPage(page, size);
+    }
+
     // 4. 教师审核
     @PostMapping("/{id}/audit-teacher")
     public Result<?> auditTeacher(@PathVariable Long id, @RequestBody Map<String, Object> body) {
@@ -49,6 +57,13 @@ public class FundController {
         return fundService.pendingCollege();
     }
 
+    @GetMapping("/pending-college/page")
+    public Result<PageResult<Map<String, Object>>> pendingCollegePage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return fundService.pendingCollegePage(page, size);
+    }
+
     // 6. 学院审核
     @PostMapping("/{id}/audit-college")
     public Result<?> auditCollege(@PathVariable Long id, @RequestBody Map<String, Object> body) {
@@ -62,6 +77,13 @@ public class FundController {
     @GetMapping("/pending-school")
     public Result<List<Map<String, Object>>> pendingSchool() {
         return fundService.pendingSchool();
+    }
+
+    @GetMapping("/pending-school/page")
+    public Result<PageResult<Map<String, Object>>> pendingSchoolPage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return fundService.pendingSchoolPage(page, size);
     }
 
     // 8. 学校终审
@@ -83,6 +105,13 @@ public class FundController {
     @GetMapping("/approved-list")
     public Result<List<Map<String, Object>>> approvedList() {
         return fundService.approvedList();
+    }
+
+    @GetMapping("/approved-list/page")
+    public Result<PageResult<Map<String, Object>>> approvedListPage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return fundService.approvedListPage(page, size);
     }
 
     // 11. 🔥 学校打回打款账户（要求重新填写）—— 注意这里要放在类的大括号里面！

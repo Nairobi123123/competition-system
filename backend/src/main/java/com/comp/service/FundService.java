@@ -3,6 +3,7 @@ package com.comp.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
+import com.comp.dto.PageResult;
 import com.comp.entity.CompEdition;
 import com.comp.entity.CompFundApp;
 import com.comp.entity.CompMessage;
@@ -18,6 +19,7 @@ import com.comp.mapper.CompUserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -124,6 +126,18 @@ public class FundService {
                 .map(this::buildFundMap).collect(Collectors.toList()));
     }
 
+    public Result<PageResult<Map<String, Object>>> pendingTeacherPage(int page, int size) {
+        if (!UserContext.is("TEACHER")) return Result.fail("仅指导教师可以审批经费");
+        Page<CompFundApp> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        fundMapper.selectPage(paging, new LambdaQueryWrapper<CompFundApp>()
+                .eq(CompFundApp::getStatus, "PENDING_TEACHER")
+                .inSql(CompFundApp::getTeamId,
+                        "SELECT id FROM comp_team WHERE teacher_id = " + UserContext.userId())
+                .orderByDesc(CompFundApp::getId));
+        return Result.ok(PageResult.of(
+                paging.getRecords().stream().map(this::buildFundMap).toList(), paging));
+    }
+
     @Transactional
     public Result<?> auditTeacher(Long id, boolean pass, String note) {
         if (!UserContext.is("TEACHER")) return Result.fail("无权限");
@@ -160,6 +174,20 @@ public class FundService {
                 .map(this::buildFundMap).collect(Collectors.toList()));
     }
 
+    public Result<PageResult<Map<String, Object>>> pendingCollegePage(int page, int size) {
+        if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核经费");
+        CompUser admin = userMapper.selectById(UserContext.userId());
+        if (admin == null || admin.getCollegeId() == null) return Result.fail("未绑定学院");
+        Page<CompFundApp> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        fundMapper.selectPage(paging, new LambdaQueryWrapper<CompFundApp>()
+                .eq(CompFundApp::getStatus, "PENDING_COLLEGE")
+                .inSql(CompFundApp::getTeamId,
+                        "SELECT id FROM comp_team WHERE college_id = " + admin.getCollegeId())
+                .orderByDesc(CompFundApp::getId));
+        return Result.ok(PageResult.of(
+                paging.getRecords().stream().map(this::buildFundMap).toList(), paging));
+    }
+
     @Transactional
     public Result<?> auditCollege(Long id, boolean pass, String note) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("无权限");
@@ -187,6 +215,16 @@ public class FundService {
         List<CompFundApp> list = fundMapper.selectList(new LambdaQueryWrapper<CompFundApp>()
                 .eq(CompFundApp::getStatus, "PENDING_SCHOOL"));
         return Result.ok(list.stream().map(this::buildFundMap).collect(Collectors.toList()));
+    }
+
+    public Result<PageResult<Map<String, Object>>> pendingSchoolPage(int page, int size) {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以终审经费");
+        Page<CompFundApp> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        fundMapper.selectPage(paging, new LambdaQueryWrapper<CompFundApp>()
+                .eq(CompFundApp::getStatus, "PENDING_SCHOOL")
+                .orderByDesc(CompFundApp::getId));
+        return Result.ok(PageResult.of(
+                paging.getRecords().stream().map(this::buildFundMap).toList(), paging));
     }
 
     @Transactional
@@ -256,6 +294,16 @@ public class FundService {
                 .eq(CompFundApp::getStatus, "APPROVED")
                 .orderByDesc(CompFundApp::getId));
         return Result.ok(list.stream().map(this::buildFundMap).collect(Collectors.toList()));
+    }
+
+    public Result<PageResult<Map<String, Object>>> approvedListPage(int page, int size) {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("无权限");
+        Page<CompFundApp> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        fundMapper.selectPage(paging, new LambdaQueryWrapper<CompFundApp>()
+                .eq(CompFundApp::getStatus, "APPROVED")
+                .orderByDesc(CompFundApp::getId));
+        return Result.ok(PageResult.of(
+                paging.getRecords().stream().map(this::buildFundMap).toList(), paging));
     }
 
     private Map<String, Object> buildFundMap(CompFundApp app) {

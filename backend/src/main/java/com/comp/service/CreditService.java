@@ -3,11 +3,13 @@ package com.comp.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
+import com.comp.dto.PageResult;
 import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -157,6 +159,19 @@ public class CreditService {
                 .collect(Collectors.toList()));
     }
 
+    public Result<PageResult<Map<String, Object>>> pendingCollegePage(int page, int size) {
+        if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核学分");
+        CompUser admin = userMapper.selectById(UserContext.userId());
+        if (admin == null || admin.getCollegeId() == null) return Result.fail("学院管理员未绑定学院");
+        Page<CompCreditApp> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        creditMapper.selectPage(paging, new LambdaQueryWrapper<CompCreditApp>()
+                .eq(CompCreditApp::getStatus, "PENDING_COLLEGE")
+                .inSql(CompCreditApp::getUserId,
+                        "SELECT id FROM comp_user WHERE college_id = " + admin.getCollegeId())
+                .orderByDesc(CompCreditApp::getId));
+        return Result.ok(PageResult.of(withNames(paging.getRecords()), paging));
+    }
+
     @Transactional
     public Result<?> auditCollege(Long id, Map<String, String> body) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核学分");
@@ -198,6 +213,15 @@ public class CreditService {
 
         // 🔥 核心：必须调用 withNames(list) 来组装数据
         return Result.ok(withNames(list));
+    }
+
+    public Result<PageResult<Map<String, Object>>> pendingSchoolPage(int page, int size) {
+        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以终审学分");
+        Page<CompCreditApp> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        creditMapper.selectPage(paging, new LambdaQueryWrapper<CompCreditApp>()
+                .eq(CompCreditApp::getStatus, "PENDING_SCHOOL")
+                .orderByDesc(CompCreditApp::getId));
+        return Result.ok(PageResult.of(withNames(paging.getRecords()), paging));
     }
 
     @Transactional

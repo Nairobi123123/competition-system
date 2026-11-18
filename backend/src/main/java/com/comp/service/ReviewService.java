@@ -4,11 +4,13 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
 import com.comp.dto.UserView;
+import com.comp.dto.PageResult;
 import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -33,6 +35,17 @@ public class ReviewService {
                 .ne(CompReviewTask::getStatus, "VOIDED")
                 .orderByDesc(CompReviewTask::getId));
         return Result.ok(tasks.stream().map(this::taskMap).collect(Collectors.toList()));
+    }
+
+    public Result<PageResult<Map<String, Object>>> myTasksPage(int page, int size) {
+        if (!UserContext.is("EXPERT")) return Result.fail("仅评审专家可以查看评审任务");
+        Page<CompReviewTask> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        reviewMapper.selectPage(paging, new LambdaQueryWrapper<CompReviewTask>()
+                .eq(CompReviewTask::getExpertId, UserContext.userId())
+                .ne(CompReviewTask::getStatus, "VOIDED")
+                .orderByDesc(CompReviewTask::getId));
+        return Result.ok(PageResult.of(
+                paging.getRecords().stream().map(this::taskMap).toList(), paging));
     }
 
     public Result<List<UserView>> experts() {

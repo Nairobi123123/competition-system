@@ -4,11 +4,13 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
 import com.comp.dto.UserView;
+import com.comp.dto.PageResult;
 import com.comp.entity.*;
 import com.comp.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -502,6 +504,18 @@ public class TeamService {
                 .eq(CompTeam::getCollegeId, admin.getCollegeId())
                 .eq(CompTeam::getStatus, "PENDING_COLLEGE")
                 .orderByDesc(CompTeam::getId))));
+    }
+
+    public Result<PageResult<Map<String, Object>>> pendingCollegePage(int page, int size) {
+        if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核报名");
+        CompUser admin = userMapper.selectById(UserContext.userId());
+        if (admin == null || admin.getCollegeId() == null) return Result.fail("学院管理员未绑定学院");
+        Page<CompTeam> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
+        teamMapper.selectPage(paging, new LambdaQueryWrapper<CompTeam>()
+                .eq(CompTeam::getCollegeId, admin.getCollegeId())
+                .eq(CompTeam::getStatus, "PENDING_COLLEGE")
+                .orderByDesc(CompTeam::getId));
+        return Result.ok(PageResult.of(teamWithNames(paging.getRecords()), paging));
     }
 
     public Result<List<Map<String, Object>>> collegeQuota() {

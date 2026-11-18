@@ -33,6 +33,15 @@
           </tr>
         </tbody>
       </table>
+      <el-pagination
+          v-if="total > size"
+          v-model:current-page="page"
+          :page-size="size"
+          :total="total"
+          layout="prev, pager, next, total"
+          style="margin-top:16px;justify-content:flex-end"
+          @current-change="load"
+      />
     </div>
 
     <el-dialog v-model="dialog" title="评审打分" width="580px">
@@ -71,6 +80,9 @@ import { ElMessage } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
 
 const list = ref([])
+const page = ref(1)
+const size = 20
+const total = ref(0)
 const dialog = ref(false)
 const current = ref(null)
 const score = ref(80)
@@ -82,8 +94,9 @@ const completed = computed(() => list.value.filter(item => item.status === 'COMP
 onMounted(load)
 
 async function load() {
-  const { data } = await api.get('/review/my')
-  list.value = data
+  const { data } = await api.get('/review/my/page', { params: { page: page.value, size } })
+  list.value = data.records || []
+  total.value = data.total || 0
 }
 
 function openScore(task) {
