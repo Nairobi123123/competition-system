@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -139,11 +141,16 @@ public class TeamService {
             row.put("workSubmitTime", work == null ? null : work.getSubmitTime());
             row.put("workVersion", work == null ? null : work.getVersion());
             row.put("hasFile", work != null && work.getFilePath() != null);
-            CompReviewTask review = latestReview(team.getId());
-            row.put("hasReview", review != null);
-            row.put("reviewStatus", review == null ? null : review.getStatus());
-            row.put("reviewScore", review == null ? null : review.getScore());
-            row.put("reviewComment", review == null ? null : review.getComment());
+            ReviewState reviewState = reviewState(team);
+            row.put("hasReview", reviewState.assigned() > 0);
+            row.put("reviewStatus", reviewState.assigned() == 0 ? null
+                    : reviewState.complete() ? "COMPLETED" : "PENDING");
+            row.put("reviewAssigned", reviewState.assigned());
+            row.put("reviewCompleted", reviewState.complete());
+            row.put("requiredReviewCount", reviewState.required());
+            row.put("completedReviewCount", reviewState.completed());
+            row.put("reviewScore", reviewState.complete()
+                    ? averageCompletedScore(team.getId()) : null);
             return row;
         }).filter(Objects::nonNull).collect(Collectors.toList());
         return Result.ok(result);
@@ -700,14 +707,25 @@ public class TeamService {
                 || (viewer != null && "ACCEPTED".equals(viewer.getStatus()));
         data.put("work", fullView ? workMapper.selectOne(
                 new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId)) : null);
+        ReviewState reviewState = fullView ? reviewState(team) : ReviewState.empty();
         CompReviewTask review = fullView ? reviewForCurrentViewer(teamId) : null;
-        data.put("reviewSubmitted", review != null);
-        if (review != null) {
+        data.put("reviewSubmitted", reviewState.assigned() > 0);
+        data.put("reviewAssigned", reviewState.assigned());
+        data.put("reviewCompleted", reviewState.complete());
+        data.put("requiredReviewCount", reviewState.required());
+        data.put("completedReviewCount", reviewState.completed());
+        if (reviewState.assigned() > 0) {
             Map<String, Object> reviewInfo = new LinkedHashMap<>();
-            reviewInfo.put("status", review.getStatus());
-            reviewInfo.put("score", review.getScore());
-            reviewInfo.put("comment", review.getComment());
-            reviewInfo.put("submitTime", review.getSubmitTime());
+            if (UserContext.is("EXPERT") && review != null) {
+                reviewInfo.put("status", review.getStatus());
+                reviewInfo.put("score", review.getScore());
+                reviewInfo.put("comment", review.getComment());
+                reviewInfo.put("submitTime", review.getSubmitTime());
+            } else {
+                reviewInfo.put("status", reviewState.complete() ? "COMPLETED" : "PENDING");
+                reviewInfo.put("score", reviewState.complete()
+                        ? averageCompletedScore(teamId) : null);
+            }
             data.put("review", reviewInfo);
         } else {
             data.put("review", null);
@@ -731,6 +749,18 @@ public class TeamService {
                 .ne(CompReviewTask::getStatus, "VOIDED")
                 .orderByDesc(CompReviewTask::getId)
                 .last("limit 1"));
+    }
+
+    private BigDecimal averageCompletedScore(Long teamId) {
+        List<CompReviewTask> completed = reviewTaskMapper.selectList(
+                new LambdaQueryWrapper<CompReviewTask>()
+                        .eq(CompReviewTask::getTeamId, teamId)
+                        .eq(CompReviewTask::getStatus, "COMPLETED"));
+        List<BigDecimal> scores = completed.stream().map(CompReviewTask::getScore)
+                .filter(Objects::nonNull).toList();
+        if (scores.isEmpty()) return null;
+        BigDecimal total = scores.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.divide(BigDecimal.valueOf(scores.size()), 2, RoundingMode.HALF_UP);
     }
 
     private String leaderPermission(CompTeam team) {

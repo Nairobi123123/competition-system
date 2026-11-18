@@ -32,8 +32,10 @@
         <div class="cc-title">{{ item.team.teamName }}
           <span class="badge" :class="stCls(item.team.status).cls">{{ stCls(item.team.status).text }}</span>
           <span v-if="item.roleInTeam === 'LEADER'" class="badge st-info">队长</span>
-          <span v-if="item.reviewStatus === 'COMPLETED'" class="badge st-pass">评审完成</span>
-          <span v-else-if="item.reviewStatus === 'PENDING'" class="badge st-pending">待专家评分</span>
+          <span v-if="item.reviewCompleted" class="badge st-pass">全部专家评审完成</span>
+          <span v-else-if="item.reviewAssigned > 0" class="badge st-pending">
+            专家评审 {{ item.completedReviewCount }}/{{ item.requiredReviewCount }}
+          </span>
         </div>
         <div class="cc-meta">
           <span>队员 {{ item.memberCount }} 人</span>
@@ -159,14 +161,19 @@
         </div>
         <div v-if="detail.review" style="margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;">
           <div style="font-weight:600;color:#16283C;margin-bottom:6px;">
-            专家评审：{{ detail.review.status === 'COMPLETED' ? '已完成' : '待评审' }}
+            专家评审：{{ detail.reviewCompleted ? '已全部完成' : '进行中' }}
           </div>
           <template v-if="detail.review.status === 'COMPLETED'">
-            <div style="color:var(--accent);font-weight:700;font-size:18px;">{{ detail.review.score }} 分</div>
-            <div style="font-size:13px;color:var(--ink-2);line-height:1.7;">{{ detail.review.comment || '暂无评审意见' }}</div>
-            <div style="font-size:12px;color:var(--ink-3);margin-top:6px;">评审完成，等待学校登记获奖信息</div>
+            <div v-if="detail.review.score != null" style="color:var(--accent);font-weight:700;font-size:18px;">
+              平均 {{ detail.review.score }} 分
+            </div>
+            <div style="font-size:12px;color:var(--ink-3);margin-top:6px;">
+              {{ detail.team.status === 'RECOMMENDED' ? '学校已推荐，等待获奖登记' : '全部专家评审完成，等待学校推荐' }}
+            </div>
           </template>
-          <div v-else style="font-size:12px;color:var(--ink-3);">专家尚未提交评分</div>
+          <div v-else style="font-size:12px;color:var(--ink-3);">
+            已完成 {{ detail.completedReviewCount }}/{{ detail.requiredReviewCount }} 位专家评分
+          </div>
         </div>
       </div>
       <template #footer>
@@ -436,7 +443,7 @@ function openWork(teamId) {
   workDialog.value = true
 }
 function canSubmitWork(status) {
-  return status === 'APPROVED' || status === 'RECOMMENDED'
+  return status === 'APPROVED'
 }
 function onFileChange(file) {
   selectedFile.value = file.raw

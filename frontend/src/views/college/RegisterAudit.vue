@@ -4,7 +4,7 @@
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; flex-wrap: wrap; gap: 12px;">
         <div>
           <h3>学院报名审核</h3>
-          <p style="color:var(--ink-3);font-size:12.5px;margin: 0;">指导教师已确认的队伍进入本环节，审核通过后进入校级推荐。</p>
+          <p style="color:var(--ink-3);font-size:12.5px;margin: 0;">指导教师已确认的队伍进入本环节，审核通过后进入作品提交和专家评审。</p>
         </div>
 
         <!-- 🔥 级联筛选 -->
@@ -203,7 +203,7 @@ async function audit(t, pass) {
     await ElMessageBox.confirm(`确认通过【${t.teamName}】的报名资格吗？`, '学院审核', { type: 'warning' })
   }
   await api.post(`/team/${t.id}/audit-college`, { pass: String(pass), reason })
-  ElMessage.success(pass ? '已通过，进入校级推荐' : '已驳回')
+  ElMessage.success(pass ? '已通过，进入作品提交和专家评审' : '已驳回')
   load()
 }
 </script>

@@ -232,6 +232,12 @@ class MySQLCoreFlowIntegrationTest {
         long reviewTaskId = findTaskId(tasks.path("data"), teamId);
         assertSuccess(postJson("/api/review/" + reviewTaskId + "/submit", expert,
                 Map.of("score", 90, "comment", "集成测试评分一")));
+        JsonNode partialStudentTeams = getJson("/api/team/my", student1);
+        JsonNode partialTeam = findMyTeam(partialStudentTeams.path("data"), teamId);
+        assertFalse(partialTeam.path("reviewCompleted").asBoolean());
+        assertEquals("PENDING", partialTeam.path("reviewStatus").asText());
+        assertEquals(1, partialTeam.path("completedReviewCount").asInt());
+        assertEquals(2, partialTeam.path("requiredReviewCount").asInt());
         JsonNode recommendBeforeAllReviews = postJson("/api/team/" + teamId + "/recommend", school,
                 Map.of("ok", "true"));
         assertEquals(400, recommendBeforeAllReviews.path("code").asInt());
@@ -249,6 +255,11 @@ class MySQLCoreFlowIntegrationTest {
         long reviewTaskId2 = findTaskId(tasks2.path("data"), teamId);
         assertSuccess(postJson("/api/review/" + reviewTaskId2 + "/submit", expert2,
                 Map.of("score", 96, "comment", "集成测试评分二")));
+        JsonNode completedStudentTeams = getJson("/api/team/my", student1);
+        JsonNode completedTeam = findMyTeam(completedStudentTeams.path("data"), teamId);
+        assertTrue(completedTeam.path("reviewCompleted").asBoolean());
+        assertEquals("COMPLETED", completedTeam.path("reviewStatus").asText());
+        assertEquals(93.0, completedTeam.path("reviewScore").asDouble(), 0.001);
         assertSuccess(postJson("/api/team/" + teamId + "/recommend", school,
                 Map.of("ok", "true")));
         JsonNode scoreboard = getJson("/api/award/scoreboard", school);
@@ -740,6 +751,13 @@ class MySQLCoreFlowIntegrationTest {
     private JsonNode findTeam(JsonNode rows, long teamId) {
         for (JsonNode row : rows) {
             if (row.path("teamId").asLong() == teamId) return row;
+        }
+        return objectMapper.createObjectNode();
+    }
+
+    private JsonNode findMyTeam(JsonNode rows, long teamId) {
+        for (JsonNode row : rows) {
+            if (row.path("team").path("id").asLong() == teamId) return row;
         }
         return objectMapper.createObjectNode();
     }

@@ -15,13 +15,17 @@
           <td>{{ fmtTime(t.workSubmitTime) || '—' }}</td>
           <td>{{ t.workVersion || '—' }}</td>
           <td>
-            <span v-if="t.reviewStatus === 'COMPLETED'" class="badge st-pass">评审完成 · {{ t.reviewScore }} 分</span>
-            <span v-else-if="t.reviewStatus === 'PENDING'" class="badge st-pending">待专家评分</span>
-            <span v-else-if="t.hasReview" class="badge st-info">评审处理中</span>
-            <span v-else class="badge st-info">未提交评审</span>
+            <span v-if="t.reviewCompleted" class="badge st-pass">
+              全部专家完成{{ t.reviewScore != null ? ` · 平均 ${t.reviewScore} 分` : '' }}
+            </span>
+            <span v-else-if="t.reviewAssigned > 0" class="badge st-pending">
+              专家评审 {{ t.completedReviewCount }}/{{ t.requiredReviewCount }}
+            </span>
+            <span v-else-if="t.hasFile" class="badge st-info">作品待分配评审</span>
+            <span v-else class="badge st-info">作品待提交</span>
           </td>
           <td class="row-act">
-            <button v-if="!t.hasReview" class="btn btn-sm" :class="t.workTitle ? 'btn-ghost' : 'btn-teal'" @click="openWork(t.team.id)">
+            <button v-if="t.reviewAssigned === 0" class="btn btn-sm" :class="t.workTitle ? 'btn-ghost' : 'btn-teal'" @click="openWork(t.team.id)">
               {{ t.workTitle ? '重新上传修改' : '上传材料' }}
             </button>
           </td>
@@ -64,7 +68,7 @@ const currentTeam = ref(null)
 // 提取加载数据的函数，方便复用
 const loadData = async () => {
   const { data } = await api.get('/team/my')
-  approvedTeams.value = data.filter(t => ['APPROVED', 'RECOMMENDED'].includes(t.team.status))
+  approvedTeams.value = data.filter(t => t.team.status === 'APPROVED')
 }
 
 onMounted(() => {
