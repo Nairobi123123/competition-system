@@ -18,9 +18,9 @@
       <h3>快捷入口</h3>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn btn-primary" @click="$router.push('/sys/org')">组织架构与账号</button>
-        <button class="btn btn-primary" @click="$router.push('/sys/roles')">角色与权限</button>
-        <button class="btn btn-primary" @click="$router.push('/sys/dict')">数据字典</button>
-        <button class="btn btn-primary" @click="$router.push('/sys/flow')">工作流配置</button>
+        <button class="btn btn-primary" @click="$router.push('/sys/roles')">角色权限说明</button>
+        <button class="btn btn-primary" @click="$router.push('/sys/dict')">数据字典说明</button>
+        <button class="btn btn-primary" @click="$router.push('/sys/flow')">工作流说明</button>
         <button class="btn btn-ghost" @click="$router.push('/sys/logs')">操作日志</button>
       </div>
     </div>

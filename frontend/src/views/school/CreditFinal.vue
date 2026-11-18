@@ -106,7 +106,6 @@ async function load() {
 }
 
 function showDetail(item) {
-  console.log("=== 学校端拿到的原始数据 ===", item)
   currentItem.value = item
   detailDialog.value = true
 }

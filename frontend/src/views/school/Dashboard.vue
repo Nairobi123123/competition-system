@@ -21,7 +21,7 @@
         <button class="btn btn-primary" @click="$router.push('/school/editions')">届次与通知</button>
         <button class="btn btn-primary" @click="$router.push('/school/register')">校级审核</button>
         <button class="btn btn-ghost" @click="$router.push('/school/stats')">数据大屏</button>
-        <button class="btn btn-ghost" @click="$router.push('/school/config')">规则配置</button>
+        <button class="btn btn-ghost" @click="$router.push('/school/config')">规则说明</button>
       </div>
     </div>
 
