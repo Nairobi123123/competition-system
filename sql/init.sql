@@ -119,6 +119,15 @@ CREATE TABLE comp_notice (
   create_time  DATETIME DEFAULT CURRENT_TIMESTAMP
 ) COMMENT='通知公告';
 
+CREATE TABLE comp_notice_target (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  notice_id   BIGINT NOT NULL,
+  target_type VARCHAR(16) NOT NULL COMMENT 'COLLEGE/MAJOR/GRADE',
+  target_value VARCHAR(64) NOT NULL,
+  UNIQUE KEY uk_notice_target (notice_id, target_type, target_value),
+  KEY idx_notice_target (target_type, target_value)
+) COMMENT='通知接收范围';
+
 -- ------------------------------------------------------------
 -- 5. 报名：队伍 + 队员 + 指导教师
 -- ------------------------------------------------------------
@@ -200,6 +209,7 @@ CREATE TABLE comp_review_task (
   status          VARCHAR(16) DEFAULT 'PENDING' COMMENT 'PENDING/COMPLETED',
   score           DECIMAL(6,2) COMMENT '总分',
   comment         TEXT COMMENT '评语',
+  create_time     DATETIME DEFAULT CURRENT_TIMESTAMP,
   submit_time     DATETIME,
   UNIQUE KEY uk_expert_team (expert_id, team_id),
   KEY idx_review_expert_status (expert_id, status),
@@ -267,6 +277,19 @@ CREATE TABLE comp_message (
   create_time  DATETIME DEFAULT CURRENT_TIMESTAMP,
   KEY idx_message_user_read (user_id, is_read)
 ) COMMENT='站内消息';
+
+CREATE TABLE comp_reminder_record (
+  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
+  reminder_type VARCHAR(32) NOT NULL,
+  biz_id        BIGINT NOT NULL,
+  user_id       BIGINT NOT NULL,
+  remind_date   DATE NOT NULL,
+  status        VARCHAR(16) DEFAULT 'SENT',
+  message       VARCHAR(255),
+  create_time   DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_reminder_once (reminder_type, biz_id, user_id, remind_date),
+  KEY idx_reminder_date (remind_date, reminder_type)
+) COMMENT='提醒发送记录';
 
 CREATE TABLE comp_audit_log (
   id          BIGINT PRIMARY KEY AUTO_INCREMENT,
