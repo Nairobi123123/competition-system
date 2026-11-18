@@ -62,7 +62,9 @@ onMounted(async () => {
 
 async function runReminders() {
   const { data } = await api.post('/reminder/run')
-  const total = Object.values(data || {}).reduce((sum, value) => sum + Number(value || 0), 0)
+  const total = Object.entries(data || {})
+      .filter(([key]) => !['errors', 'skipped'].includes(key))
+      .reduce((sum, [, value]) => sum + Number(value || 0), 0)
   ElMessage.success(`提醒执行完成，本次发送 ${total} 条`)
   const result = await api.get('/reminder/logs')
   reminderLogs.value = result.data || []
