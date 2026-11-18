@@ -28,7 +28,8 @@ import com.comp.mapper.CompWorkMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -38,6 +39,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 @Service
 @RequiredArgsConstructor
@@ -57,30 +60,52 @@ public class ReminderService {
     private final CompFundAppMapper fundMapper;
     private final CompMessageMapper messageMapper;
     private final CompReminderRecordMapper reminderMapper;
+    private final PlatformTransactionManager transactionManager;
+    private final ReentrantLock runLock = new ReentrantLock();
 
     @Scheduled(cron = "${app.reminder.cron:0 0 8 * * *}")
     public void scheduledRun() {
         runAll();
     }
 
-    @Transactional
     public Map<String, Integer> runAll() {
+        if (!runLock.tryLock()) {
+            return Map.of("skipped", 1, "errors", 0);
+        }
         Map<String, Integer> counts = new LinkedHashMap<>();
-        counts.put("registrationDeadline", remindRegistrationDeadlines());
-        counts.put("workDeadline", remindWorkDeadlines());
-        counts.put("pendingTeacher", remindPendingTeachers());
-        counts.put("pendingCollege", remindPendingCollege());
-        counts.put("pendingReview", remindPendingReviews());
-        counts.put("pendingAward", remindPendingAwards());
-        counts.put("pendingCredit", remindPendingCredits());
-        counts.put("pendingFund", remindPendingFunds());
-        return counts;
+        int[] errors = {0};
+        try {
+            runCategory(counts, errors, "registrationDeadline", this::remindRegistrationDeadlines);
+            runCategory(counts, errors, "workDeadline", this::remindWorkDeadlines);
+            runCategory(counts, errors, "pendingTeacher", this::remindPendingTeachers);
+            runCategory(counts, errors, "pendingCollege", this::remindPendingCollege);
+            runCategory(counts, errors, "pendingReview", this::remindPendingReviews);
+            runCategory(counts, errors, "pendingAward", this::remindPendingAwards);
+            runCategory(counts, errors, "pendingCredit", this::remindPendingCredits);
+            runCategory(counts, errors, "pendingFund", this::remindPendingFunds);
+            counts.put("errors", errors[0]);
+            return counts;
+        } finally {
+            runLock.unlock();
+        }
     }
 
     public List<CompReminderRecord> logs() {
         return reminderMapper.selectList(new LambdaQueryWrapper<CompReminderRecord>()
                 .orderByDesc(CompReminderRecord::getId)
                 .last("limit 200"));
+    }
+
+    private void runCategory(Map<String, Integer> counts, int[] errors,
+                             String name, Supplier<Integer> category) {
+        try {
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+            Integer count = transaction.execute(status -> category.get());
+            counts.put(name, count == null ? 0 : count);
+        } catch (Exception exception) {
+            errors[0]++;
+            counts.put(name, 0);
+        }
     }
 
     private int remindRegistrationDeadlines() {

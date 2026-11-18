@@ -40,6 +40,7 @@ public class CompetitionService {
     private final CompMajorMapper majorMapper;
     private final CompUserMapper userMapper;
     private final WorkflowService workflowService;
+    private final RuleVersionService ruleVersionService;
 
     public Result<List<Competition>> list() {
         return Result.ok(competitionMapper.selectList(new LambdaQueryWrapper<Competition>()
@@ -280,6 +281,10 @@ public class CompetitionService {
             row.setQuota(entry.getValue());
             quotaMapper.insert(row);
         }
+        ruleVersionService.createSnapshot(editionId,
+                edition.getCrossCollegeAllowed() == 1,
+                maxCompetitions,
+                collegeIds, majors, grades, quotaValues);
         workflowService.record("更新参赛资格与名额", "EDITION", editionId,
                 "更新学院范围、专业、年级、跨学院、参赛上限和学院名额");
         return Result.ok("资格与名额已保存");

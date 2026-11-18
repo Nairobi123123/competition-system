@@ -7,8 +7,6 @@ import com.comp.entity.CompTeam;
 import com.comp.entity.CompTeamMember;
 import com.comp.entity.CompUser;
 import com.comp.mapper.CompEditionMapper;
-import com.comp.mapper.CompEditionQuotaMapper;
-import com.comp.mapper.CompEditionScopeMapper;
 import com.comp.mapper.CompReviewTaskMapper;
 import com.comp.mapper.CompTeamMapper;
 import com.comp.mapper.CompTeamMemberMapper;
@@ -25,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,9 +51,7 @@ class TeamServiceTest {
     @Mock
     private CompEditionMapper editionMapper;
     @Mock
-    private CompEditionScopeMapper editionScopeMapper;
-    @Mock
-    private CompEditionQuotaMapper editionQuotaMapper;
+    private RuleVersionService ruleVersionService;
     @Mock
     private WorkflowService workflowService;
     @Mock
@@ -76,7 +73,7 @@ class TeamServiceTest {
         when(userMapper.selectById(10L)).thenReturn(teacher(10L));
         when(userMapper.selectById(2L)).thenReturn(student(2L, 1L));
         when(editionMapper.selectById(2L)).thenReturn(teamEdition());
-        when(editionScopeMapper.selectList(any())).thenReturn(List.of());
+        when(ruleVersionService.currentRule(2L)).thenReturn(defaultRule());
         when(memberMapper.selectList(any())).thenReturn(List.of());
         when(memberMapper.selectCount(any())).thenReturn(1L, 1L);
         doAnswer(invocation -> {
@@ -129,6 +126,12 @@ class TeamServiceTest {
         edition.setMaxTeamSize(3);
         edition.setStatus("REGISTERING");
         return edition;
+    }
+
+    private RuleVersionService.RuleSnapshot defaultRule() {
+        return new RuleVersionService.RuleSnapshot(
+                1L, 1, false, 0, Set.of(), Set.of(), Set.of(), Map.of()
+        );
     }
 
     private CompUser student(Long id, Long collegeId) {

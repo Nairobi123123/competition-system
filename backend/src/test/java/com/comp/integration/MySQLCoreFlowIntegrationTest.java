@@ -279,6 +279,11 @@ class MySQLCoreFlowIntegrationTest {
                 "eligibleGrades", List.of("2023"),
                 "quotas", Map.of("1", 1, "2", 5)
         )));
+        assertSuccess(putJson("/api/team/" + secondTeamId, student3, Map.of(
+                "teamName", "资格名额测试队-切换新规则",
+                "teacherId", 10,
+                "memberIds", List.of()
+        )));
         JsonNode majorRejected = postJson("/api/team/" + secondTeamId + "/add-member",
                 student3, Map.of("userId", 4));
         assertEquals(400, majorRejected.path("code").asInt());
@@ -291,6 +296,11 @@ class MySQLCoreFlowIntegrationTest {
                 "eligibleMajors", List.of("软件工程", "计算机科学与技术"),
                 "eligibleGrades", List.of("2023"),
                 "quotas", Map.of("1", 1, "2", 5)
+        )));
+        assertSuccess(putJson("/api/team/" + secondTeamId, student3, Map.of(
+                "teamName", "资格名额测试队-最终规则",
+                "teacherId", 10,
+                "memberIds", List.of()
         )));
         assertSuccess(postJson("/api/team/" + secondTeamId + "/add-member",
                 student3, Map.of("userId", 4)));
@@ -378,6 +388,25 @@ class MySQLCoreFlowIntegrationTest {
         JsonNode secondReminderRun = postJson("/api/reminder/run", school, Map.of());
         assertSuccess(secondReminderRun);
         assertEquals(0, secondReminderRun.path("data").path("registrationDeadline").asInt());
+
+        assertSuccess(postJson("/api/competition/edition/2/rules", school, Map.of(
+                "crossCollegeAllowed", true,
+                "maxCompetitionsPerStudent", 1,
+                "eligibleCollegeIds", List.of(1, 2),
+                "eligibleMajors", List.of("软件工程", "计算机科学与技术"),
+                "eligibleGrades", List.of("2023"),
+                "quotas", Map.of("1", 2, "2", 5)
+        )));
+        JsonNode competitionLimitRejected = postJson("/api/team", student3, Map.of(
+                "editionId", 2,
+                "teamName", "超参赛上限测试队",
+                "teacherId", 10,
+                "memberIds", List.of()
+        ));
+        assertEquals(400, competitionLimitRejected.path("code").asInt());
+        assertTrue(competitionLimitRejected.path("msg").asText().contains("同时参赛数量上限"));
+        assertTrue(countSql("SELECT COUNT(*) FROM comp_edition_rule_version WHERE edition_id = 2") >= 3);
+        assertTrue(countSql("SELECT COUNT(*) FROM comp_team WHERE edition_id = 2 AND rule_version_id IS NOT NULL") >= 2);
 
         JsonNode users = getJson("/api/sys/users", sysAdmin);
         assertSuccess(users);
@@ -531,6 +560,15 @@ class MySQLCoreFlowIntegrationTest {
         try (Connection connection = DriverManager.getConnection(databaseUrl(), DB_USER, DB_PASSWORD);
              Statement statement = connection.createStatement()) {
             statement.executeUpdate(sql);
+        }
+    }
+
+    private long countSql(String sql) throws Exception {
+        try (Connection connection = DriverManager.getConnection(databaseUrl(), DB_USER, DB_PASSWORD);
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(sql)) {
+            result.next();
+            return result.getLong(1);
         }
     }
 }

@@ -1,0 +1,161 @@
+package com.comp.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.comp.common.UserContext;
+import com.comp.entity.CompEdition;
+import com.comp.entity.CompEditionQuota;
+import com.comp.entity.CompEditionRuleVersion;
+import com.comp.entity.CompEditionScope;
+import com.comp.mapper.CompEditionMapper;
+import com.comp.mapper.CompEditionQuotaMapper;
+import com.comp.mapper.CompEditionRuleVersionMapper;
+import com.comp.mapper.CompEditionScopeMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class RuleVersionService {
+
+    private final CompEditionRuleVersionMapper versionMapper;
+    private final CompEditionScopeMapper scopeMapper;
+    private final CompEditionQuotaMapper quotaMapper;
+    private final CompEditionMapper editionMapper;
+    private final ObjectMapper objectMapper;
+
+    @Transactional
+    public RuleSnapshot currentRule(Long editionId) {
+        CompEditionRuleVersion version = versionMapper.selectOne(
+                new LambdaQueryWrapper<CompEditionRuleVersion>()
+                        .eq(CompEditionRuleVersion::getEditionId, editionId)
+                        .eq(CompEditionRuleVersion::getActive, 1)
+                        .orderByDesc(CompEditionRuleVersion::getVersionNo)
+                        .last("limit 1"));
+        if (version == null) return snapshotFromCurrentEdition(editionId);
+        return parse(version);
+    }
+
+    public RuleSnapshot teamRule(Long editionId, Long ruleVersionId) {
+        if (ruleVersionId == null) return currentRule(editionId);
+        CompEditionRuleVersion version = versionMapper.selectById(ruleVersionId);
+        if (version == null || !editionId.equals(version.getEditionId())) return currentRule(editionId);
+        return parse(version);
+    }
+
+    @Transactional
+    public RuleSnapshot createSnapshot(Long editionId, boolean crossCollegeAllowed,
+                                       int maxCompetitionsPerStudent,
+                                       List<Long> collegeIds,
+                                       List<String> majors,
+                                       List<String> grades,
+                                       Map<Long, Integer> quotas) {
+        CompEditionRuleVersion latest = versionMapper.selectOne(
+                new LambdaQueryWrapper<CompEditionRuleVersion>()
+                        .eq(CompEditionRuleVersion::getEditionId, editionId)
+                        .orderByDesc(CompEditionRuleVersion::getVersionNo)
+                        .last("limit 1"));
+        int nextVersion = latest == null ? 1 : latest.getVersionNo() + 1;
+        if (latest != null) {
+            versionMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<CompEditionRuleVersion>()
+                    .eq(CompEditionRuleVersion::getEditionId, editionId)
+                    .eq(CompEditionRuleVersion::getActive, 1)
+                    .set(CompEditionRuleVersion::getActive, 0));
+        }
+        ObjectNode json = objectMapper.createObjectNode();
+        json.put("crossCollegeAllowed", crossCollegeAllowed);
+        json.put("maxCompetitionsPerStudent", maxCompetitionsPerStudent);
+        json.set("eligibleCollegeIds", objectMapper.valueToTree(collegeIds));
+        json.set("eligibleMajors", objectMapper.valueToTree(majors));
+        json.set("eligibleGrades", objectMapper.valueToTree(grades));
+        ObjectNode quotaNode = json.putObject("quotas");
+        quotas.forEach((collegeId, quota) -> quotaNode.put(String.valueOf(collegeId), quota));
+
+        CompEditionRuleVersion version = new CompEditionRuleVersion();
+        version.setEditionId(editionId);
+        version.setVersionNo(nextVersion);
+        version.setActive(1);
+        version.setRuleJson(json.toString());
+        version.setCreatedBy(UserContext.userId());
+        version.setCreateTime(LocalDateTime.now());
+        versionMapper.insert(version);
+        return parse(version);
+    }
+
+    private RuleSnapshot snapshotFromCurrentEdition(Long editionId) {
+        CompEdition edition = editionMapper.selectById(editionId);
+        if (edition == null) throw new IllegalArgumentException("竞赛届次不存在");
+        List<CompEditionScope> scopes = scopeMapper.selectList(
+                new LambdaQueryWrapper<CompEditionScope>()
+                        .eq(CompEditionScope::getEditionId, editionId));
+        List<CompEditionQuota> quotaRows = quotaMapper.selectList(
+                new LambdaQueryWrapper<CompEditionQuota>()
+                        .eq(CompEditionQuota::getEditionId, editionId));
+        Map<Long, Integer> quotas = new LinkedHashMap<>();
+        quotaRows.forEach(row -> quotas.put(row.getCollegeId(), row.getQuota()));
+        return createSnapshot(
+                editionId,
+                edition.getCrossCollegeAllowed() != null && edition.getCrossCollegeAllowed() == 1,
+                edition.getMaxCompetitionsPerStudent() == null
+                        ? 0 : edition.getMaxCompetitionsPerStudent(),
+                scopes.stream().filter(scope -> "COLLEGE".equals(scope.getScopeType()))
+                        .map(scope -> Long.valueOf(scope.getScopeValue())).toList(),
+                scopes.stream().filter(scope -> "MAJOR".equals(scope.getScopeType()))
+                        .map(CompEditionScope::getScopeValue).toList(),
+                scopes.stream().filter(scope -> "GRADE".equals(scope.getScopeType()))
+                        .map(CompEditionScope::getScopeValue).toList(),
+                quotas
+        );
+    }
+
+    private RuleSnapshot parse(CompEditionRuleVersion version) {
+        try {
+            JsonNode json = objectMapper.readTree(version.getRuleJson());
+            Set<Long> colleges = new LinkedHashSet<>();
+            for (JsonNode value : json.path("eligibleCollegeIds")) colleges.add(value.asLong());
+            Set<String> majors = new LinkedHashSet<>();
+            for (JsonNode value : json.path("eligibleMajors")) majors.add(value.asText());
+            Set<String> grades = new LinkedHashSet<>();
+            for (JsonNode value : json.path("eligibleGrades")) grades.add(value.asText());
+            Map<Long, Integer> quotas = new LinkedHashMap<>();
+            json.path("quotas").fields().forEachRemaining(entry ->
+                    quotas.put(Long.valueOf(entry.getKey()), entry.getValue().asInt()));
+            return new RuleSnapshot(
+                    version.getId(),
+                    version.getVersionNo(),
+                    json.path("crossCollegeAllowed").asBoolean(),
+                    json.path("maxCompetitionsPerStudent").asInt(),
+                    colleges,
+                    majors,
+                    grades,
+                    quotas
+            );
+        } catch (Exception e) {
+            throw new IllegalStateException("资格规则版本数据损坏: " + version.getId(), e);
+        }
+    }
+
+    public record RuleSnapshot(
+            Long id,
+            int versionNo,
+            boolean crossCollegeAllowed,
+            int maxCompetitionsPerStudent,
+            Set<Long> eligibleCollegeIds,
+            Set<String> eligibleMajors,
+            Set<String> eligibleGrades,
+            Map<Long, Integer> quotas
+    ) {
+    }
+}

@@ -12,6 +12,7 @@ public class CompTeam {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long editionId;
+    private Long ruleVersionId;
     private String teamName;
     private Long leaderId;
     private Long collegeId;
