@@ -98,6 +98,7 @@ public class FundService {
         target.setTeamName(team.getTeamName());
         target.setApplicantId(UserContext.userId());
         target.setStatus("PENDING_TEACHER");
+        target.setStatusChangedAt(LocalDateTime.now());
         target.setAuditNote(null);
         target.setBankName(null);
         target.setBankAccount(null);
@@ -160,6 +161,7 @@ public class FundService {
             return Result.fail("只能审批自己指导队伍的经费");
         }
         app.setStatus(pass ? "PENDING_COLLEGE" : "REJECTED");
+        app.setStatusChangedAt(LocalDateTime.now());
         app.setAuditNote(note);
         fundMapper.updateById(app);
 
@@ -213,6 +215,7 @@ public class FundService {
             return Result.fail("只能审批本学院队伍的经费");
         }
         app.setStatus(pass ? "PENDING_SCHOOL" : "REJECTED");
+        app.setStatusChangedAt(LocalDateTime.now());
         app.setAuditNote(note);
         fundMapper.updateById(app);
 
@@ -268,6 +271,7 @@ public class FundService {
             }
         }
         app.setStatus(pass ? "APPROVED" : "REJECTED");
+        app.setStatusChangedAt(LocalDateTime.now());
         app.setAuditNote(note);
         fundMapper.updateById(app);
 
@@ -296,6 +300,7 @@ public class FundService {
             return Result.fail("支付备注不能超过 255 个字符");
         }
         app.setStatus("PAID");
+        app.setStatusChangedAt(LocalDateTime.now());
         app.setPaidAt(LocalDateTime.now());
         app.setPaidBy(UserContext.userId());
         app.setPaymentNote(normalizedNote.isBlank() ? "模拟打款完成" : normalizedNote);

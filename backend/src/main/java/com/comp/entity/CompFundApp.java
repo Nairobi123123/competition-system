@@ -28,6 +28,7 @@ public class CompFundApp {
     private LocalDateTime paidAt;
     private Long paidBy;
     private String paymentNote;
+    private LocalDateTime statusChangedAt;
     @TableField(exist = false)
     private String applicantName;
 }

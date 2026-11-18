@@ -20,5 +20,6 @@ public class CompAward {
     private Long collegeAuditBy;
     private Long schoolAuditBy;
     private String auditNote;
+    private LocalDateTime statusChangedAt;
     private LocalDateTime createTime;
 }

@@ -59,6 +59,7 @@ public class ReportExportService {
     private final CompCreditAppMapper creditMapper;
     private final CompFundAppMapper fundMapper;
     private final RuleVersionService ruleVersionService;
+    private final WorkflowService workflowService;
 
     public Result<ExportFile> export(String type, Long editionId, Long collegeId,
                                      String major, String grade, String status) {
@@ -86,7 +87,15 @@ public class ReportExportService {
             case "funds" -> funds(editionId, effectiveCollegeId, status);
             default -> null;
         };
-        return file == null ? Result.fail("不支持的报表类型") : Result.ok(file);
+        if (file == null) return Result.fail("不支持的报表类型");
+        workflowService.record("导出业务报表", "REPORT", null,
+                normalizedType + "；记录数=" + file.rowCount()
+                        + "；editionId=" + editionId
+                        + "；collegeId=" + effectiveCollegeId
+                        + "；major=" + major
+                        + "；grade=" + grade
+                        + "；status=" + status);
+        return Result.ok(file);
     }
 
     private ExportFile registrations(Long editionId, Long collegeId, String major,
@@ -391,7 +400,7 @@ public class ReportExportService {
 
     private ExportFile file(String prefix, String label, List<String> headers, List<List<?>> rows) {
         String fileName = prefix + "-" + LocalDate.now() + ".csv";
-        return new ExportFile(fileName, label, CsvUtils.build(headers, rows));
+        return new ExportFile(fileName, label, CsvUtils.build(headers, rows), rows.size());
     }
 
     private List<String> reviewHeaders() {
@@ -423,6 +432,6 @@ public class ReportExportService {
         }
     }
 
-    public record ExportFile(String fileName, String label, byte[] content) {
+    public record ExportFile(String fileName, String label, byte[] content, int rowCount) {
     }
 }

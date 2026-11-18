@@ -26,6 +26,7 @@ import com.comp.mapper.CompTeamMemberMapper;
 import com.comp.mapper.CompUserMapper;
 import com.comp.mapper.CompWorkMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -44,6 +45,7 @@ import java.util.function.Supplier;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ReminderService {
 
     private static final Set<Long> REMIND_DAYS = Set.of(1L, 3L, 7L);
@@ -105,6 +107,7 @@ public class ReminderService {
         } catch (Exception exception) {
             errors[0]++;
             counts.put(name, 0);
+            log.error("提醒任务执行失败，类别={}", name, exception);
         }
     }
 
@@ -154,7 +157,8 @@ public class ReminderService {
         LocalDateTime threshold = LocalDateTime.now().minusDays(1);
         for (CompTeam team : teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getStatus, "PENDING_TEACHER")
-                .le(CompTeam::getCreateTime, threshold))) {
+                .and(wrapper -> wrapper.isNull(CompTeam::getStatusChangedAt)
+                        .or().le(CompTeam::getStatusChangedAt, threshold)))) {
             count += notifyOnce("PENDING_TEACHER", team.getId(), team.getTeacherId(),
                     "指导邀请待确认",
                     "队伍“" + team.getTeamName() + "”等待你确认指导",
@@ -168,7 +172,8 @@ public class ReminderService {
         LocalDateTime threshold = LocalDateTime.now().minusDays(3);
         for (CompTeam team : teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getStatus, "PENDING_COLLEGE")
-                .le(CompTeam::getCreateTime, threshold))) {
+                .and(wrapper -> wrapper.isNull(CompTeam::getStatusChangedAt)
+                        .or().le(CompTeam::getStatusChangedAt, threshold)))) {
             for (CompUser admin : activeUsers("COLLEGE_ADMIN", team.getCollegeId())) {
                 count += notifyOnce("PENDING_COLLEGE", team.getId(), admin.getId(),
                         "报名审核待处理",
@@ -200,7 +205,8 @@ public class ReminderService {
         LocalDateTime threshold = LocalDateTime.now().minusDays(3);
         for (CompAward award : awardMapper.selectList(new LambdaQueryWrapper<CompAward>()
                 .in(CompAward::getStatus, "PENDING_COLLEGE", "PENDING_SCHOOL")
-                .le(CompAward::getCreateTime, threshold))) {
+                .and(wrapper -> wrapper.isNull(CompAward::getStatusChangedAt)
+                        .or().le(CompAward::getStatusChangedAt, threshold)))) {
             CompTeam team = teamMapper.selectById(award.getTeamId());
             if (team == null) continue;
             String type = "PENDING_COLLEGE".equals(award.getStatus()) ? "COLLEGE_ADMIN" : "SCHOOL_ADMIN";
@@ -220,7 +226,8 @@ public class ReminderService {
         LocalDateTime threshold = LocalDateTime.now().minusDays(3);
         for (CompCreditApp credit : creditMapper.selectList(new LambdaQueryWrapper<CompCreditApp>()
                 .in(CompCreditApp::getStatus, "PENDING_COLLEGE", "PENDING_SCHOOL")
-                .le(CompCreditApp::getCreateTime, threshold))) {
+                .and(wrapper -> wrapper.isNull(CompCreditApp::getStatusChangedAt)
+                        .or().le(CompCreditApp::getStatusChangedAt, threshold)))) {
             if ("PENDING_COLLEGE".equals(credit.getStatus())) {
                 CompUser student = userMapper.selectById(credit.getUserId());
                 for (CompUser admin : activeUsers("COLLEGE_ADMIN",
@@ -243,7 +250,8 @@ public class ReminderService {
         LocalDateTime threshold = LocalDateTime.now().minusDays(2);
         for (CompFundApp fund : fundMapper.selectList(new LambdaQueryWrapper<CompFundApp>()
                 .in(CompFundApp::getStatus, "PENDING_TEACHER", "PENDING_COLLEGE", "PENDING_SCHOOL")
-                .le(CompFundApp::getCreateTime, threshold))) {
+                .and(wrapper -> wrapper.isNull(CompFundApp::getStatusChangedAt)
+                        .or().le(CompFundApp::getStatusChangedAt, threshold)))) {
             CompTeam team = teamMapper.selectById(fund.getTeamId());
             if (team == null) continue;
             List<CompUser> recipients = new ArrayList<>();

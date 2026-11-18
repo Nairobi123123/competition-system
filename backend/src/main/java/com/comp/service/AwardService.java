@@ -166,6 +166,7 @@ public class AwardService {
         if (existing != null) award.setId(existing.getId());
         award.setEditionId(team.getEditionId());
         award.setStatus("PENDING_COLLEGE");
+        award.setStatusChangedAt(LocalDateTime.now());
         award.setCollegeAuditBy(null);
         award.setSchoolAuditBy(null);
         award.setAuditNote("学校已登记，待学院核验证书");
@@ -229,6 +230,7 @@ public class AwardService {
         }
         boolean pass = "true".equals(body.get("pass"));
         award.setStatus(pass ? "PENDING_SCHOOL" : "REJECTED");
+        award.setStatusChangedAt(LocalDateTime.now());
         award.setCollegeAuditBy(UserContext.userId());
         award.setAuditNote(stringValue(body.get("note")));
         awardMapper.updateById(award);
@@ -265,6 +267,7 @@ public class AwardService {
 
         boolean pass = "true".equals(body.get("pass"));
         award.setStatus(pass ? "APPROVED" : "REJECTED");
+        award.setStatusChangedAt(LocalDateTime.now());
         award.setSchoolAuditBy(UserContext.userId());
         award.setAuditNote(stringValue(body.get("note")));
         awardMapper.updateById(award);

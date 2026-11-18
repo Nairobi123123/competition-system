@@ -155,6 +155,7 @@ CREATE TABLE comp_team (
   reject_reason   VARCHAR(255),
   teacher_id      BIGINT COMMENT '指导教师用户ID',
   teacher_confirm TINYINT DEFAULT 0 COMMENT '教师是否确认 0否 1是',
+  status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '进入当前状态时间',
   create_time      DATETIME DEFAULT CURRENT_TIMESTAMP,
   KEY idx_team_teacher_status (teacher_id, status),
   KEY idx_team_college_status (college_id, status)
@@ -244,6 +245,7 @@ CREATE TABLE comp_award (
   college_audit_by BIGINT,
   school_audit_by   BIGINT,
   audit_note      VARCHAR(255),
+  status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '进入当前状态时间',
   create_time      DATETIME DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_award_team (team_id),
   KEY idx_award_status (status, id)
@@ -271,6 +273,7 @@ CREATE TABLE comp_credit_app (
   school_audit_by BIGINT,
   approved_credit DECIMAL(4,1) COMMENT '最终认定学分',
   audit_note      VARCHAR(255),
+  status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '进入当前状态时间',
   create_time      DATETIME DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_credit_award_user (award_id, user_id),
   KEY idx_credit_status (status, id)
@@ -335,6 +338,7 @@ CREATE TABLE comp_fund_app (
                                paid_at         DATETIME COMMENT '模拟打款完成时间',
                                paid_by         BIGINT COMMENT '模拟打款操作人',
                                payment_note    VARCHAR(255) COMMENT '支付批次或备注',
+                               status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '进入当前状态时间',
                                create_time     DATETIME DEFAULT CURRENT_TIMESTAMP,
                                UNIQUE KEY uk_fund_invoice (invoice_path),
                                KEY idx_fund_status (status, id)

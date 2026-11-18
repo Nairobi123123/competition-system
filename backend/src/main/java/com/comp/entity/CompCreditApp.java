@@ -21,5 +21,6 @@ public class CompCreditApp {
     private Long schoolAuditBy;
     private BigDecimal approvedCredit;
     private String auditNote;
+    private LocalDateTime statusChangedAt;
     private LocalDateTime createTime;
 }

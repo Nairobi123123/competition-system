@@ -20,5 +20,6 @@ public class CompTeam {
     private String rejectReason;
     private Long teacherId;
     private Integer teacherConfirm;
+    private LocalDateTime statusChangedAt;
     private LocalDateTime createTime;
 }

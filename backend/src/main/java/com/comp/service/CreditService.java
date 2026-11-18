@@ -70,6 +70,7 @@ public class CreditService {
         app.setTeamId(award.getTeamId());
         app.setCreditApply(rule.getCreditValue());
         app.setStatus("PENDING_COLLEGE");
+        app.setStatusChangedAt(LocalDateTime.now());
         app.setApprovedCredit(null);
         app.setCollegeAuditBy(null);
         app.setSchoolAuditBy(null);
@@ -121,6 +122,7 @@ public class CreditService {
         app.setUserId(UserContext.userId());
         app.setCreditApply(rule.getCreditValue());
         app.setStatus("PENDING_COLLEGE");
+        app.setStatusChangedAt(LocalDateTime.now());
         app.setAuditNote("【校外】" + compName.trim() + " | " + awardLevel
                 + " | 证书日期:" + certDate + " | 证书:" + certificatePath);
         app.setCreateTime(LocalDateTime.now());
@@ -196,6 +198,7 @@ public class CreditService {
 
         boolean pass = "true".equals(body.get("pass"));
         credit.setStatus(pass ? "PENDING_SCHOOL" : "REJECTED");
+        credit.setStatusChangedAt(LocalDateTime.now());
         credit.setCollegeAuditBy(UserContext.userId());
 
         // 🔥 核心修复：只有在真的传了意见时，才追加，不覆盖原始证书信息
@@ -248,6 +251,7 @@ public class CreditService {
             return Result.fail("终审通过后将超过 15 学分认定上限");
         }
         credit.setStatus(pass ? "APPROVED" : "REJECTED");
+        credit.setStatusChangedAt(LocalDateTime.now());
         credit.setSchoolAuditBy(UserContext.userId());
 
         // 🔥 核心修复：学校终审意见，并且防止覆盖证书信息

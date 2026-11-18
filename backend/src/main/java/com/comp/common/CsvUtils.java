@@ -39,10 +39,25 @@ public final class CsvUtils {
     }
 
     private static String escape(String value) {
+        value = protectFormula(value);
         if (value.indexOf(',') < 0 && value.indexOf('"') < 0
                 && value.indexOf('\r') < 0 && value.indexOf('\n') < 0) {
             return value;
         }
         return '"' + value.replace("\"", "\"\"") + '"';
+    }
+
+    private static String protectFormula(String value) {
+        if (value.isEmpty()) return value;
+        int index = 0;
+        while (index < value.length() && Character.isWhitespace(value.charAt(index))) {
+            index++;
+        }
+        if (index >= value.length()) return value;
+        char first = value.charAt(index);
+        return switch (first) {
+            case '=', '+', '-', '@' -> "'" + value;
+            default -> (first == '\t' || first == '\r') ? "'" + value : value;
+        };
     }
 }

@@ -89,6 +89,7 @@ public class TeamService {
         team.setTeacherId(teacherId);
         team.setTeacherConfirm(0);
         team.setStatus("PENDING_MEMBER");
+        team.setStatusChangedAt(LocalDateTime.now());
         teamMapper.insert(team);
         insertMember(team, userId, "LEADER", "ACCEPTED", 1);
         int memberRank = 2;
@@ -445,6 +446,7 @@ public class TeamService {
             return Result.fail("当前阶段不能自行退赛");
         }
         team.setStatus("CANCELED");
+        team.setStatusChangedAt(LocalDateTime.now());
         team.setRejectReason(null);
         teamMapper.updateById(team);
 
@@ -496,6 +498,7 @@ public class TeamService {
         boolean agree = "true".equals(body.get("agree"));
         team.setTeacherConfirm(agree ? 1 : 0);
         team.setStatus(agree ? "PENDING_COLLEGE" : "REJECTED");
+        team.setStatusChangedAt(LocalDateTime.now());
         if (!agree) team.setRejectReason("指导教师拒绝：" + body.getOrDefault("reason", "请调整队伍信息"));
         teamMapper.updateById(team);
         notifyTeamMembers(team, agree ? "指导教师已确认" : "指导邀请被拒绝",
@@ -577,6 +580,7 @@ public class TeamService {
             return Result.fail("当前队伍不能由学校退回");
         }
         team.setStatus(pass ? "RECOMMENDED" : "REJECTED");
+        team.setStatusChangedAt(LocalDateTime.now());
         if (!pass) team.setRejectReason("校级审核不通过：" + body.getOrDefault("reason", "请补充材料"));
         teamMapper.updateById(team);
         notifyTeamMembers(team, pass ? "校级推荐已通过" : "校级推荐已退回",
@@ -602,6 +606,7 @@ public class TeamService {
             if (quotaError != null) return Result.fail(quotaError);
         }
         team.setStatus(pass ? "APPROVED" : "REJECTED");
+        team.setStatusChangedAt(LocalDateTime.now());
         if (!pass) team.setRejectReason("学院审核不通过：" + body.getOrDefault("reason", "请补充报名材料"));
         teamMapper.updateById(team);
         notifyTeamMembers(team, pass ? "学院报名审核通过" : "学院报名审核驳回",
@@ -848,6 +853,7 @@ public class TeamService {
         boolean ready = pending == 0 && accepted >= minSize && accepted <= maxSize;
         team.setTeacherConfirm(0);
         team.setStatus(ready ? "PENDING_TEACHER" : "PENDING_MEMBER");
+        team.setStatusChangedAt(LocalDateTime.now());
         teamMapper.updateById(team);
         if (ready && notifyWhenReady && !"PENDING_TEACHER".equals(previous) && team.getTeacherId() != null) {
             workflowService.notify(team.getTeacherId(), "新的指导邀请",

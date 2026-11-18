@@ -24,4 +24,16 @@ class CsvUtilsTest {
         assertTrue(csv.contains("\"竞赛, A\""));
         assertTrue(csv.contains("\"包含\"\"引号\"\"\n和换行\""));
     }
+
+    @Test
+    void prefixesSpreadsheetFormulaValues() {
+        byte[] bytes = CsvUtils.build(
+                List.of("姓名", "说明"),
+                List.of(List.of("=HYPERLINK(\"https://example.com\")", "  +1+1"))
+        );
+        String csv = new String(bytes, StandardCharsets.UTF_8);
+
+        assertTrue(csv.contains("'=HYPERLINK"));
+        assertTrue(csv.contains("'  +1+1"));
+    }
 }
