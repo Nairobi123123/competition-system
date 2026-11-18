@@ -98,7 +98,7 @@
 <script setup>
 import { ref, onMounted, watch, computed } from 'vue'
 import api from '../../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const org = ref([])
 const users = ref([])
@@ -153,8 +153,12 @@ async function toggle(u) {
 }
 
 async function resetPwd(u) {
-  await api.post(`/sys/user/${u.id}/reset-pwd`)
-  ElMessage.success('密码已重置为 1234')
+  const { data } = await api.post(`/sys/user/${u.id}/reset-pwd`)
+  await ElMessageBox.alert(
+    `临时密码：${data.temporaryPassword}\n请安全告知用户，并要求首次登录后立即修改。`,
+    '密码已重置',
+    { type: 'warning' }
+  )
 }
 
 function openCreate() {
@@ -163,10 +167,18 @@ function openCreate() {
 }
 
 async function create() {
-  await api.post('/sys/user', form.value)
-  ElMessage.success('账号已创建')
+  const created = await api.post('/sys/user', form.value)
+  if (created.data.temporaryPassword) {
+    await ElMessageBox.alert(
+      `初始密码：${created.data.temporaryPassword}\n请安全告知用户，并要求首次登录后立即修改。`,
+      '账号已创建',
+      { type: 'success' }
+    )
+  } else {
+    ElMessage.success('账号已创建')
+  }
   dialog.value = false
-  const { data } = await api.get('/sys/users')
-  users.value = data
+  const refreshed = await api.get('/sys/users')
+  users.value = refreshed.data
 }
 </script>

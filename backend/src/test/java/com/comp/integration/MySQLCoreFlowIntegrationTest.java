@@ -262,7 +262,7 @@ class MySQLCoreFlowIntegrationTest {
                 Map.of("awardId", awardId)).path("code").asInt());
 
         JsonNode invoiceUpload = uploadWork("/api/award/certificate", student1,
-                "invoice.pdf", new byte[]{7, 8, 9});
+                "invoice.pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8));
         assertSuccess(invoiceUpload);
         String invoicePath = invoiceUpload.path("data").path("path").asText();
         assertFalse(invoicePath.isBlank());
@@ -483,6 +483,18 @@ class MySQLCoreFlowIntegrationTest {
         JsonNode messagePage = getJson("/api/message/my/page?page=1&size=5", student1);
         assertSuccess(messagePage);
         assertTrue(messagePage.path("data").path("records").size() <= 5);
+
+        assertSuccess(postJson("/api/auth/change-password", student1, Map.of(
+                "oldPassword", "1234",
+                "newPassword", "Integration@123"
+        )));
+        JsonNode invalidatedSession = getJson("/api/auth/me", student1);
+        assertEquals(401, invalidatedSession.path("code").asInt());
+        JsonNode relogin = postJson("/api/auth/login", null, Map.of(
+                "username", "2023001",
+                "password", "Integration@123"
+        ));
+        assertSuccess(relogin);
     }
 
     private String login(String username) throws Exception {

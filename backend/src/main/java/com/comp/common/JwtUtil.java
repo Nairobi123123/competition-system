@@ -22,12 +22,13 @@ public class JwtUtil {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String generate(Long userId, String username, String userType) {
+    public String generate(Long userId, String username, String userType, int tokenVersion) {
         long now = System.currentTimeMillis();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("username", username)
                 .claim("userType", userType)
+                .claim("tokenVersion", tokenVersion)
                 .issuedAt(new Date(now))
                 .expiration(new Date(now + expireHours * 3600_000))
                 .signWith(key())

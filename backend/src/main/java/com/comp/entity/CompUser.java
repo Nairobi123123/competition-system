@@ -24,5 +24,6 @@ public class CompUser {
     private String email;
     private String userType;
     private Integer status;
+    private Integer tokenVersion;
     private LocalDateTime createTime;
 }

@@ -30,7 +30,7 @@ public class SysController {
     }
 
     @PostMapping("/user")
-    public Result<UserView> createUser(@RequestBody CompUser user) {
+    public Result<Map<String, Object>> createUser(@RequestBody CompUser user) {
         return sysService.createUser(user);
     }
 
@@ -40,7 +40,7 @@ public class SysController {
     }
 
     @PostMapping("/user/{id}/reset-pwd")
-    public Result<?> resetPwd(@PathVariable Long id) {
+    public Result<Map<String, String>> resetPwd(@PathVariable Long id) {
         return sysService.resetPwd(id);
     }
 

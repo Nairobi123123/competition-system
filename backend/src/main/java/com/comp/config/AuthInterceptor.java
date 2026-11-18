@@ -38,6 +38,12 @@ public class AuthInterceptor implements HandlerInterceptor {
                     reject(resp, "账号不存在或已停用");
                     return false;
                 }
+                Integer tokenVersion = c.get("tokenVersion", Integer.class);
+                int currentVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+                if ((tokenVersion == null ? 0 : tokenVersion) != currentVersion) {
+                    reject(resp, "登录状态已失效，请重新登录");
+                    return false;
+                }
                 UserContext.set(new UserContext.LoginUser(
                         user.getId(),
                         user.getUsername(),

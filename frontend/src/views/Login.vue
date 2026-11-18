@@ -13,7 +13,7 @@
         </el-form-item>
         <el-button type="primary" style="width:100%;" size="large" :loading="loading" @click="onLogin">登 录</el-button>
       </el-form>
-      <div class="test-account-box">
+      <div v-if="showTestAccounts" class="test-account-box">
         <div class="test-account-title">点击测试账号自动填充</div>
         <div class="test-account-grid">
           <button
@@ -44,14 +44,18 @@ import api from '../api'
 const router = useRouter()
 const form = reactive({ username: '', password: '' })
 const loading = ref(false)
-const testAccounts = [
-  { role: '学生', username: '2023001', name: '吴灼斌' },
-  { role: '教师', username: 't001', name: '陈建国' },
-  { role: '学院管理员', username: 'c001', name: '王教学' },
-  { role: '学校管理员', username: 's001', name: '赵处长' },
-  { role: '评审专家', username: 'e001', name: '周教授' },
-  { role: '系统管理员', username: 'admin', name: '系统管理员' }
-]
+const showTestAccounts = import.meta.env.DEV
+const testAccounts = []
+if (import.meta.env.DEV) {
+  testAccounts.push(
+    { role: '学生', username: '2023001', name: '吴灼斌' },
+    { role: '教师', username: 't001', name: '陈建国' },
+    { role: '学院管理员', username: 'c001', name: '王教学' },
+    { role: '学校管理员', username: 's001', name: '赵处长' },
+    { role: '评审专家', username: 'e001', name: '周教授' },
+    { role: '系统管理员', username: 'admin', name: '系统管理员' }
+  )
+}
 const roleHomes = {
   STUDENT: '/student/dashboard',
   TEACHER: '/teacher/dashboard',

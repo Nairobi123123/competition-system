@@ -19,25 +19,36 @@ public class AuthService {
     private final CompUserMapper userMapper;
     private final JwtUtil jwtUtil;
     private final PasswordService passwordService;
+    private final LoginAttemptService loginAttemptService;
 
-    public Result<Map<String, Object>> login(Map<String, String> body) {
-        CompUser user = userMapper.selectOne(new LambdaQueryWrapper<CompUser>()
-                .eq(CompUser::getUsername, body.get("username")));
-        if (user == null) return Result.fail("账号不存在");
-        if (user.getStatus() != null && user.getStatus() == 0) return Result.fail("账号已禁用");
-        String password = body.get("password");
-        if (passwordService.matches(password, user.getPassword())) {
-            if (passwordService.needsUpgrade(user.getPassword())) {
-                user.setPassword(passwordService.encode(password));
-                userMapper.updateById(user);
-            }
-            String token = jwtUtil.generate(user.getId(), user.getUsername(), user.getUserType());
-            Map<String, Object> data = new HashMap<>();
-            data.put("token", token);
-            data.put("user", buildUserInfo(user));
-            return Result.ok(data);
+    public Result<Map<String, Object>> login(Map<String, String> body, String clientIp) {
+        String username = body == null ? "" : body.getOrDefault("username", "").trim();
+        String password = body == null ? null : body.get("password");
+        if (username.isBlank() || password == null || password.isBlank()) {
+            return Result.fail("请输入账号和密码");
         }
-        return Result.fail("密码错误");
+        if (loginAttemptService.blocked(username, clientIp)) {
+            return Result.fail(429, "登录失败次数过多，请 15 分钟后再试");
+        }
+        CompUser user = userMapper.selectOne(new LambdaQueryWrapper<CompUser>()
+                .eq(CompUser::getUsername, username));
+        if (user == null || (user.getStatus() != null && user.getStatus() == 0)
+                || !passwordService.matches(password, user.getPassword())) {
+            loginAttemptService.failure(username, clientIp);
+            return Result.fail("账号或密码错误");
+        }
+        loginAttemptService.success(username, clientIp);
+        if (passwordService.needsUpgrade(user.getPassword())) {
+            user.setPassword(passwordService.encode(password));
+            userMapper.updateById(user);
+        }
+        int tokenVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+        String token = jwtUtil.generate(
+                user.getId(), user.getUsername(), user.getUserType(), tokenVersion);
+        Map<String, Object> data = new HashMap<>();
+        data.put("token", token);
+        data.put("user", buildUserInfo(user));
+        return Result.ok(data);
     }
 
     public Result<?> changePassword(Map<String, String> body) {
@@ -50,11 +61,12 @@ public class AuthService {
         if (!passwordService.matches(oldPassword, user.getPassword())) {
             return Result.fail("原密码错误");
         }
-        if (newPassword == null || newPassword.length() < 4 || newPassword.length() > 32) {
-            return Result.fail("新密码长度应为 4 至 32 位");
+        if (newPassword == null || newPassword.length() < 8 || newPassword.length() > 32) {
+            return Result.fail("新密码长度应为 8 至 32 位");
         }
         if (newPassword.equals(oldPassword)) return Result.fail("新密码不能与原密码相同");
         user.setPassword(passwordService.encode(newPassword));
+        user.setTokenVersion((user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1);
         userMapper.updateById(user);
         return Result.ok();
     }

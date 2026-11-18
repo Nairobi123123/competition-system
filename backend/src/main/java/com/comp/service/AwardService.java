@@ -114,10 +114,16 @@ public class AwardService {
             return Result.fail("无权上传证书或发票");
         }
         if (file.isEmpty()) return Result.fail("请选择证书文件");
+        if (file.getSize() > 20L * 1024 * 1024) {
+            return Result.fail("证书或发票文件不能超过 20 MB");
+        }
         String original = file.getOriginalFilename() == null ? "证书" :
                 Paths.get(file.getOriginalFilename()).getFileName().toString();
         String extension = extensionOf(original);
         if (!CERTIFICATE_EXTENSIONS.contains(extension)) return Result.fail("证书仅支持 PDF、PNG、JPG");
+        if (!validCertificateSignature(file, extension)) {
+            return Result.fail("文件内容与证书格式不匹配");
+        }
         Path directory = Paths.get(uploadDir, "certificates").toAbsolutePath().normalize();
         Files.createDirectories(directory);
         String storedName = UUID.randomUUID() + "." + extension;
@@ -404,6 +410,22 @@ public class AwardService {
     private String extensionOf(String filename) {
         int index = filename.lastIndexOf('.');
         return index < 0 ? "" : filename.substring(index + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private boolean validCertificateSignature(MultipartFile file, String extension) throws IOException {
+        byte[] header = file.getInputStream().readNBytes(8);
+        return switch (extension) {
+            case "pdf" -> header.length >= 5
+                    && header[0] == '%' && header[1] == 'P'
+                    && header[2] == 'D' && header[3] == 'F' && header[4] == '-';
+            case "png" -> header.length >= 8
+                    && (header[0] & 0xFF) == 0x89 && header[1] == 'P'
+                    && header[2] == 'N' && header[3] == 'G';
+            case "jpg", "jpeg" -> header.length >= 3
+                    && (header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8
+                    && (header[2] & 0xFF) == 0xFF;
+            default -> false;
+        };
     }
 
     private String stringValue(Object value) {

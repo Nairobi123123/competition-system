@@ -60,7 +60,7 @@ public class SysService {
                 .stream().map(UserView::from).toList());
     }
 
-    public Result<UserView> createUser(CompUser user) {
+    public Result<Map<String, Object>> createUser(CompUser user) {
         if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以新增账号");
         if (user.getUsername() == null || user.getUsername().isBlank()
                 || user.getRealName() == null || user.getRealName().isBlank()) {
@@ -82,14 +82,19 @@ public class SysService {
                 && (user.getGrade() == null || user.getGrade().isBlank())) {
             return Result.fail("学生账号必须填写年级");
         }
-        String initialPassword = user.getPassword() == null || user.getPassword().isBlank()
-                ? "1234" : user.getPassword();
-        if (initialPassword.length() < 4 || initialPassword.length() > 32) {
-            return Result.fail("初始密码长度应为 4 至 32 位");
+        boolean generatedPassword = user.getPassword() == null || user.getPassword().isBlank();
+        String initialPassword = generatedPassword
+                ? passwordService.temporaryPassword() : user.getPassword();
+        if (initialPassword.length() < 8 || initialPassword.length() > 32) {
+            return Result.fail("初始密码长度应为 8 至 32 位");
         }
         user.setPassword(passwordService.encode(initialPassword));
+        user.setTokenVersion(0);
         userMapper.insert(user);
-        return Result.ok(UserView.from(user));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("user", UserView.from(user));
+        data.put("temporaryPassword", generatedPassword ? initialPassword : null);
+        return Result.ok(data);
     }
 
     public Result<?> toggleUser(Long id, Integer status) {
@@ -114,14 +119,17 @@ public class SysService {
         return Result.ok();
     }
 
-    public Result<?> resetPwd(Long id) {
+    public Result<Map<String, String>> resetPwd(Long id) {
         if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以重置密码");
-        if (id == null || userMapper.selectById(id) == null) return Result.fail("账号不存在");
+        CompUser existing = id == null ? null : userMapper.selectById(id);
+        if (existing == null) return Result.fail("账号不存在");
+        String temporaryPassword = passwordService.temporaryPassword();
         CompUser user = new CompUser();
         user.setId(id);
-        user.setPassword(passwordService.encode("1234"));
+        user.setPassword(passwordService.encode(temporaryPassword));
+        user.setTokenVersion((existing.getTokenVersion() == null ? 0 : existing.getTokenVersion()) + 1);
         userMapper.updateById(user);
-        return Result.ok();
+        return Result.ok(Map.of("temporaryPassword", temporaryPassword));
     }
 
     public Result<Map<String, List<String>>> dict() {

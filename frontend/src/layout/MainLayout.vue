@@ -46,7 +46,7 @@
           <el-input v-model="passwordForm.oldPassword" type="password" show-password placeholder="请输入原密码" />
         </el-form-item>
         <el-form-item label="新密码" required>
-          <el-input v-model="passwordForm.newPassword" type="password" show-password placeholder="4 至 32 位" />
+          <el-input v-model="passwordForm.newPassword" type="password" show-password placeholder="8 至 32 位" />
         </el-form-item>
         <el-form-item label="确认密码" required>
           <el-input v-model="passwordForm.confirmPassword" type="password" show-password placeholder="再次输入新密码" />
@@ -182,7 +182,7 @@ function openPasswordDialog() {
 
 async function submitPasswordChange() {
   if (!passwordForm.value.oldPassword) return ElMessage.warning('请输入原密码')
-  if (passwordForm.value.newPassword.length < 4) return ElMessage.warning('新密码至少 4 位')
+  if (passwordForm.value.newPassword.length < 8) return ElMessage.warning('新密码至少 8 位')
   if (passwordForm.value.newPassword !== passwordForm.value.confirmPassword) {
     return ElMessage.warning('两次输入的新密码不一致')
   }

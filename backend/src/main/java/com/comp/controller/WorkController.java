@@ -57,6 +57,7 @@ public class WorkController {
                 : MediaType.parseMediaType(file.contentType());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header("X-Content-Type-Options", "nosniff")
                 .contentType(mediaType)
                 .body(file.resource());
     }
@@ -73,6 +74,7 @@ public class WorkController {
                 : MediaType.parseMediaType(file.contentType());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header("X-Content-Type-Options", "nosniff")
                 .contentType(mediaType)
                 .body(file.resource());
     }
