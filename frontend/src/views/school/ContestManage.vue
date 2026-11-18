@@ -17,8 +17,11 @@
             <td class="row-act">
               <button v-if="c.status !== 'PUBLISHED'" class="btn btn-sm btn-teal" @click="publish(c)">发布</button>
               <button v-if="editionCount(c.id) === 0" class="btn btn-sm btn-primary"
-                      @click="openEdition(c)">配置届次</button>
-              <button class="btn btn-sm btn-ghost" @click="edit(c)">编辑</button>
+                      @click="openEdition(c)">配置首个届次</button>
+              <button v-else class="btn btn-sm btn-primary" @click="manageEditions(c)">
+                管理届次（{{ editionCount(c.id) }}）
+              </button>
+              <button class="btn btn-sm btn-ghost" @click="edit(c)">编辑档案</button>
               <button class="btn btn-sm btn-ghost" style="color: #F56C6C;" @click="handleDelete(c)">删除</button>
             </td>
           </tr>
@@ -26,7 +29,9 @@
       </table>
     </div>
 
-    <el-dialog v-model="dialog" :title="form.id ? '编辑竞赛' : '新增竞赛 · 第 1 步（竞赛档案）'" width="560px">
+    <el-dialog v-model="dialog" :title="form.id ? '编辑竞赛档案' : '新增竞赛 · 第 1 步（竞赛档案）'" width="560px">
+      <el-alert v-if="form.id" title="时间、赛制、人数、评审专家数和预算属于具体届次，请在“管理届次”中修改。"
+                type="info" :closable="false" style="margin-bottom:14px" />
       <el-form label-width="80px">
         <el-form-item label="名称" required><el-input v-model="form.name" /></el-form-item>
         <el-form-item label="级别">
@@ -42,7 +47,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialog=false">取消</el-button>
-        <el-button type="primary" @click="submit">保存</el-button>
+        <el-button type="primary" @click="submit">{{ form.id ? '保存档案' : '保存并继续配置届次' }}</el-button>
       </template>
     </el-dialog>
 
@@ -108,7 +113,9 @@
 import { ref, onMounted } from 'vue'
 import api from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRouter } from 'vue-router'
 
+const router = useRouter()
 const list = ref([])
 const editions = ref([])
 const dialog = ref(false)
@@ -136,6 +143,9 @@ function openCreate() {
   dialog.value = true
 }
 function edit(c) { form.value = { ...c }; dialog.value = true }
+function manageEditions(competition) {
+  router.push({ path: '/school/editions', query: { competitionId: competition.id } })
+}
 async function submit() {
   if (form.value.id) {
     await api.put('/competition', form.value)

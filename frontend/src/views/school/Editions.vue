@@ -2,14 +2,22 @@
   <div>
     <div class="panel" style="display:flex;justify-content:space-between;align-items:center;padding:14px 22px;">
       <h3 style="margin:0">竞赛届次与通知</h3>
-      <button class="btn btn-primary" @click="openEdition">+ 新建届次</button>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span v-if="selectedCompetitionId" style="font-size:12.5px;color:var(--ink-3)">
+          仅显示 {{ compName(selectedCompetitionId) }} 的届次
+        </span>
+        <button v-if="selectedCompetitionId" class="btn btn-sm btn-ghost" @click="clearCompetitionFilter">查看全部</button>
+        <button class="btn btn-primary" @click="openEdition">+ 新建届次</button>
+      </div>
     </div>
 
     <div class="panel" style="padding:0">
-      <table class="tbl">
+      <el-empty v-if="filteredEditions.length === 0"
+                :description="selectedCompetitionId ? '该竞赛还没有届次，请点击“新建届次”配置时间、人数和预算' : '暂无竞赛届次'" />
+      <table v-else class="tbl">
         <thead><tr><th>竞赛</th><th>届次</th><th>报名时间</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
-          <tr v-for="e in editions" :key="e.id">
+          <tr v-for="e in filteredEditions" :key="e.id">
             <td><b>{{ compName(e.competitionId) }}</b></td>
             <td>
               {{ e.year }} 届
@@ -59,7 +67,7 @@
         </el-form-item>
         <el-form-item label="评审专家数">
           <el-input-number v-model="edForm.reviewExpertCount" :min="1" :max="9" />
-          <div style="font-size:12px;color:var(--ink-3);margin-top:4px">同一作品需由配置数量的专家完成评分后才能登记获奖。</div>
+          <div style="font-size:12px;color:var(--ink-3);margin-top:4px">同一作品需由配置数量的专家完成评分后，学校才能推荐。</div>
         </el-form-item>
         <el-form-item label="人数范围">
           <div style="display:flex;align-items:center;gap:8px;">
@@ -174,13 +182,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import api from '../../api'
 import { ElMessage } from 'element-plus'
 import { fmtTime } from '../../utils/ui'
+import { useRoute, useRouter } from 'vue-router'
 
+const route = useRoute()
+const router = useRouter()
 const comps = ref([])
 const editions = ref([])
+const selectedCompetitionId = ref(parseCompetitionId(route.query.competitionId))
 const notices = ref([])
 const edDialog = ref(false)
 const edForm = ref({})
@@ -212,13 +224,16 @@ onMounted(async () => {
   noticeOptions.value = o.data || { colleges: [], majors: [], grades: [] }
 })
 function compName(id) { return comps.value.find(c => c.id === id)?.name || '竞赛信息待补全' }
+const filteredEditions = computed(() => selectedCompetitionId.value == null
+  ? editions.value
+  : editions.value.filter(item => item.competitionId === selectedCompetitionId.value))
 function edCls(s) {
   return { REGISTERING: { text: '报名中', cls: 'st-pending' }, NOT_STARTED: { text: '未开始', cls: 'st-info' }, IN_PROGRESS: { text: '进行中', cls: 'st-pending' }, ENDED: { text: '已结束', cls: 'st-pass' } }[s] || { text: '状态更新中', cls: 'st-info' }
 }
 function openEdition() {
   edForm.value = {
-    competitionId: null,
-    year: '2026',
+    competitionId: selectedCompetitionId.value,
+    year: String(new Date().getFullYear()),
     editionName: '',
     status: 'REGISTERING',
     isTeam: 1,
@@ -228,6 +243,14 @@ function openEdition() {
     budget: 10000
   };
   edDialog.value = true
+}
+function clearCompetitionFilter() {
+  selectedCompetitionId.value = null
+  router.replace({ path: '/school/editions' })
+}
+function parseCompetitionId(value) {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
 }
 function editEdition(e) { edForm.value = { ...e, reviewExpertCount: e.reviewExpertCount || 1 }; edDialog.value = true }
 async function submitEdition() {

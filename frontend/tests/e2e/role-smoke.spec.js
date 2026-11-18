@@ -88,6 +88,34 @@ for (const account of roles) {
   })
 }
 
+test('学校管理员可区分竞赛档案与届次配置', async ({ page }) => {
+  await page.goto('/login')
+  await page.locator('.test-account').filter({ hasText: 's001' }).click()
+  await Promise.all([
+    page.waitForResponse(response =>
+      response.url().includes('/api/auth/login') && response.request().method() === 'POST'
+    ),
+    page.getByRole('button', { name: /登\s*录/ }).click()
+  ])
+
+  await page.goto('/school/contests')
+  await page.getByRole('button', { name: '编辑档案' }).first().click()
+  const profileDialog = page.locator('.el-dialog').filter({ hasText: '编辑竞赛档案' })
+  await expect(profileDialog).toContainText('时间、赛制、人数、评审专家数和预算属于具体届次')
+  await profileDialog.getByRole('button', { name: '取消' }).click()
+
+  await page.getByRole('button', { name: /管理届次/ }).first().click()
+  await expect(page).toHaveURL(/\/school\/editions\?competitionId=\d+$/)
+  await expect(page.locator('.content')).toContainText('仅显示')
+  await page.getByRole('button', { name: '编辑', exact: true }).first().click()
+  const editionDialog = page.locator('.el-dialog').filter({ hasText: '新建/编辑届次' })
+  await expect(editionDialog).toContainText('报名开始')
+  await expect(editionDialog).toContainText('报名截止')
+  await expect(editionDialog).toContainText('作品截止')
+  await expect(editionDialog).toContainText('人数范围')
+  await expect(editionDialog).toContainText('赛事总预算')
+})
+
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
