@@ -683,6 +683,60 @@ class MySQLCoreFlowIntegrationTest {
         assertTrue(protectedDelete.path("msg").asText().contains("只能停用"));
     }
 
+    @Test
+    void schoolConfiguresCompetitionCategoriesWithoutSqlChanges() throws Exception {
+        String systemAdmin = login("admin");
+        String school = login("s001");
+        String student = login("2023001");
+
+        JsonNode categories = getJson("/api/sys/competition-categories", systemAdmin);
+        assertSuccess(categories);
+        assertTrue(containsCategory(categories.path("data"), "创新创业"));
+        assertTrue(containsCategory(categories.path("data"), "学科专业"));
+        assertTrue(containsCategory(categories.path("data"), "科技学术"));
+        assertTrue(containsCategory(categories.path("data"), "技能"));
+        assertTrue(containsCategory(categories.path("data"), "文体艺术"));
+        assertFalse(containsCategory(categories.path("data"), "国际级"));
+
+        JsonNode businessCatalog = getJson("/api/config/business-catalog", school);
+        assertSuccess(businessCatalog);
+        assertEquals(403, getJson("/api/config/technical-catalog", school).path("code").asInt());
+        assertEquals(403, postJson("/api/sys/competition-categories", school,
+                Map.of("name", "艺术实践", "sortOrder", 60)).path("code").asInt());
+        assertEquals(403, getJson("/api/config/business-catalog", student).path("code").asInt());
+
+        JsonNode createdCategory = postJson("/api/sys/competition-categories", systemAdmin,
+                Map.of("name", "艺术实践", "sortOrder", 60));
+        assertSuccess(createdCategory);
+        long categoryId = createdCategory.path("data").path("id").asLong();
+        assertEquals(400, postJson("/api/sys/competition-categories", systemAdmin,
+                Map.of("name", "艺术实践", "sortOrder", 70)).path("code").asInt());
+
+        JsonNode createdCompetition = postJson("/api/competition", school, Map.of(
+                "name", "跨校类别配置测试竞赛",
+                "category", "艺术实践",
+                "level", "校级",
+                "organizer", "测试教务处"
+        ));
+        assertSuccess(createdCompetition);
+        long competitionId = createdCompetition.path("data").path("id").asLong();
+
+        assertSuccess(putJson("/api/sys/competition-categories/" + categoryId, systemAdmin,
+                Map.of("name", "艺术实践类", "sortOrder", 60)));
+        JsonNode competitions = getJson("/api/competition/all", school);
+        assertEquals("艺术实践类", findCompetitionCategory(competitions.path("data"), competitionId));
+
+        assertSuccess(postJson("/api/sys/competition-categories/" + categoryId
+                + "/toggle?enabled=false", systemAdmin, Map.of()));
+        JsonNode disabledCategory = postJson("/api/competition", school, Map.of(
+                "name", "停用类别测试竞赛",
+                "category", "艺术实践类",
+                "level", "校级"
+        ));
+        assertEquals(400, disabledCategory.path("code").asInt());
+        assertTrue(disabledCategory.path("msg").asText().contains("已停用"));
+    }
+
     private String login(String username) throws Exception {
         JsonNode response = postJson("/api/auth/login", null,
                 Map.of("username", username, "password", "1234"));
@@ -834,6 +888,22 @@ class MySQLCoreFlowIntegrationTest {
             if (title.equals(message.path("title").asText())) return true;
         }
         return false;
+    }
+
+    private boolean containsCategory(JsonNode categories, String name) {
+        for (JsonNode category : categories) {
+            if (name.equals(category.path("name").asText())) return true;
+        }
+        return false;
+    }
+
+    private String findCompetitionCategory(JsonNode competitions, long competitionId) {
+        for (JsonNode competition : competitions) {
+            if (competition.path("id").asLong() == competitionId) {
+                return competition.path("category").asText();
+            }
+        }
+        return "";
     }
 
     private static void initializeDatabase() throws Exception {

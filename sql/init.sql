@@ -36,6 +36,17 @@ CREATE TABLE comp_system_config (
   update_time  DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) COMMENT='系统配置';
 
+CREATE TABLE comp_competition_category (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name        VARCHAR(32) NOT NULL,
+  enabled     TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+  sort_order  INT NOT NULL DEFAULT 100,
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_competition_category_name (name),
+  KEY idx_competition_category_enabled_sort (enabled, sort_order)
+) COMMENT='学校可配置的竞赛类别';
+
 -- ------------------------------------------------------------
 -- 2. 用户与角色
 -- ------------------------------------------------------------
@@ -71,8 +82,8 @@ CREATE TABLE comp_user_role (
 CREATE TABLE competition (
   id              BIGINT PRIMARY KEY AUTO_INCREMENT,
   name            VARCHAR(128) NOT NULL COMMENT '竞赛名称',
-  category        VARCHAR(32) COMMENT '类别(学科/文艺/体育/创业)',
-  level           VARCHAR(16) NOT NULL COMMENT '国家级/省级/校级/院级',
+  category        VARCHAR(32) NOT NULL COMMENT '引用启用的竞赛类别',
+  level           VARCHAR(16) NOT NULL COMMENT '国家级/省级/校级',
   organizer       VARCHAR(128) COMMENT '主办单位',
   description     TEXT COMMENT '竞赛简介',
   rules           TEXT COMMENT '竞赛规则',
@@ -382,6 +393,13 @@ INSERT INTO comp_major (college_id, name, grade) VALUES
 INSERT INTO comp_system_config (config_key, config_value) VALUES
     ('school_name', '泉州信息工程学院');
 
+INSERT INTO comp_competition_category (name, enabled, sort_order) VALUES
+    ('创新创业', 1, 10),
+    ('学科专业', 1, 20),
+    ('科技学术', 1, 30),
+    ('技能', 1, 40),
+    ('文体艺术', 1, 50);
+
 -- 用户
 INSERT INTO comp_user (id, username, password, real_name, college_id, major, grade, class_name, user_type) VALUES
                                                                                                         (1,'2023001','$2a$10$rJwPxFLBVGXebIhoz0AfxeuTknIwpFrNanPM0UobE1XRTcpGulADm','吴灼斌',1,'软件工程','2023','软工2301','STUDENT'),
@@ -404,9 +422,9 @@ INSERT INTO comp_user_role (user_id, role_code) VALUES
 
 -- 竞赛档案
 INSERT INTO competition (id, name, category, level, organizer, description, status) VALUES
-                                                                                        (1,'蓝桥杯全国软件和信息技术专业人才大赛','学科','国家级','工业和信息化部人才交流中心','全国普通高校学科竞赛排行榜赛事，分C/C++、Java、Python等组别','PUBLISHED'),
-                                                                                        (2,'中国大学生计算机设计大赛','学科','国家级','教育部高等学校计算机类专业教学指导委员会','考察学生设计与实践能力','PUBLISHED'),
-                                                                                        (3,'校级大学生程序设计竞赛','学科','校级','福州信息工程学院教务处','校内选拔赛，优秀者推荐参加省级比赛','PUBLISHED');
+                                                                                        (1,'蓝桥杯全国软件和信息技术专业人才大赛','学科专业','国家级','工业和信息化部人才交流中心','全国普通高校学科竞赛排行榜赛事，分C/C++、Java、Python等组别','PUBLISHED'),
+                                                                                        (2,'中国大学生计算机设计大赛','学科专业','国家级','教育部高等学校计算机类专业教学指导委员会','考察学生设计与实践能力','PUBLISHED'),
+                                                                                        (3,'校级大学生程序设计竞赛','学科专业','校级','福州信息工程学院教务处','校内选拔赛，优秀者推荐参加省级比赛','PUBLISHED');
 
 -- 届次（🔥 这里给校赛的预算设成 500 元，方便演示超支拦截）
 INSERT INTO comp_edition (id, competition_id, year, edition_name, register_start, register_end, work_end, min_team_size, max_team_size, is_team, review_expert_count, cross_college_allowed, max_competitions_per_student, budget, status) VALUES

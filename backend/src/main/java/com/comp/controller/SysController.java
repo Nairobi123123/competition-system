@@ -6,6 +6,7 @@ import com.comp.dto.MajorRequest;
 import com.comp.dto.UserView;
 import com.comp.dto.PageResult;
 import com.comp.entity.CompUser;
+import com.comp.service.CompetitionCategoryService;
 import com.comp.service.OrgService;
 import com.comp.service.StudentImportService;
 import com.comp.service.SysService;
@@ -30,6 +31,7 @@ public class SysController {
     private final SysService sysService;
     private final OrgService orgService;
     private final StudentImportService importService;
+    private final CompetitionCategoryService categoryService;
 
     @GetMapping("/org")
     public Result<List<Map<String, Object>>> org() {
@@ -139,8 +141,30 @@ public class SysController {
     }
 
     @GetMapping("/dict")
-    public Result<Map<String, List<String>>> dict() {
+    public Result<Map<String, Object>> dict() {
         return sysService.dict();
+    }
+
+    @GetMapping("/competition-categories")
+    public Result<List<Map<String, Object>>> competitionCategories() {
+        return categoryService.listAll();
+    }
+
+    @PostMapping("/competition-categories")
+    public Result<?> createCompetitionCategory(@RequestBody Map<String, Object> body) {
+        return categoryService.create(body);
+    }
+
+    @PutMapping("/competition-categories/{id}")
+    public Result<?> updateCompetitionCategory(@PathVariable Long id,
+                                               @RequestBody Map<String, Object> body) {
+        return categoryService.update(id, body);
+    }
+
+    @PostMapping("/competition-categories/{id}/toggle")
+    public Result<?> toggleCompetitionCategory(@PathVariable Long id,
+                                               @RequestParam boolean enabled) {
+        return categoryService.toggle(id, enabled);
     }
 
     @GetMapping("/logs")

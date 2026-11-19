@@ -32,6 +32,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class CompetitionService {
 
+    private static final Set<String> COMPETITION_LEVELS = Set.of("国家级", "省级", "校级");
+
     private final CompetitionMapper competitionMapper;
     private final CompEditionMapper editionMapper;
     private final CompTeamMapper teamMapper;
@@ -43,6 +45,7 @@ public class CompetitionService {
     private final CompUserMapper userMapper;
     private final WorkflowService workflowService;
     private final RuleVersionService ruleVersionService;
+    private final CompetitionCategoryService categoryService;
 
     public Result<List<Competition>> list() {
         return Result.ok(competitionMapper.selectList(new LambdaQueryWrapper<Competition>()
@@ -405,9 +408,14 @@ public class CompetitionService {
     }
 
     private String validateCompetition(Competition competition) {
+        if (competition.getCategory() != null) {
+            competition.setCategory(competition.getCategory().trim());
+        }
         if (competition.getName() == null || competition.getName().isBlank()) return "请填写竞赛名称";
-        if (competition.getLevel() == null || competition.getLevel().isBlank()) return "请选择竞赛级别";
-        return null;
+        if (!COMPETITION_LEVELS.contains(competition.getLevel())) {
+            return "竞赛级别只能是国家级、省级或校级";
+        }
+        return categoryService.validationError(competition.getCategory());
     }
 
     private String validateEdition(CompEdition edition) {

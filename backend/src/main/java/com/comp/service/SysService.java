@@ -34,6 +34,7 @@ public class SysService {
     private final CompAuditLogMapper logMapper;
     private final PasswordService passwordService;
     private final WorkflowService workflowService;
+    private final ConfigCatalogService catalogService;
 
     public Result<List<Map<String, Object>>> org() {
         if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以查看组织架构");
@@ -149,15 +150,8 @@ public class SysService {
         return Result.ok(Map.of("temporaryPassword", temporaryPassword));
     }
 
-    public Result<Map<String, List<String>>> dict() {
-        if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以查看数据字典");
-        Map<String, List<String>> result = new LinkedHashMap<>();
-        result.put("竞赛级别", List.of("国家级", "省级", "校级"));
-        result.put("竞赛类别", List.of("创新创业", "学科专业", "科技学术", "技能", "文体艺术"));
-        result.put("参赛形式", List.of("个人赛", "团队赛"));
-        result.put("获奖等级", List.of("特等奖", "一等奖", "二等奖", "三等奖", "优秀奖"));
-        result.put("审核状态", List.of("待提交", "审批中", "通过", "不通过"));
-        return Result.ok(result);
+    public Result<Map<String, Object>> dict() {
+        return catalogService.technicalCatalog();
     }
 
     public Result<List<Map<String, Object>>> logs() {
