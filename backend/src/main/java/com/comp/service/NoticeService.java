@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
@@ -27,7 +29,7 @@ public class NoticeService {
 
     public Result<List<CompNotice>> list() {
         List<CompNotice> notices = noticeMapper.selectList(new LambdaQueryWrapper<CompNotice>()
-                .eq(CompNotice::getStatus, "PUBLISHED")
+                .eq(CompNotice::getStatus, PUBLISHED)
                 .orderByDesc(CompNotice::getId));
         if (UserContext.is("SCHOOL_ADMIN")) return Result.ok(notices);
         CompUser user = userMapper.selectById(UserContext.userId());
@@ -48,7 +50,7 @@ public class NoticeService {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以发布通知");
         if (notice.getTitle() == null || notice.getTitle().isBlank()) return Result.fail("请填写通知标题");
         notice.setPublisherId(UserContext.userId());
-        if (notice.getStatus() == null) notice.setStatus("PUBLISHED");
+        if (notice.getStatus() == null) notice.setStatus(PUBLISHED);
         noticeMapper.insert(notice);
         insertTargets(notice);
         return Result.ok(notice);

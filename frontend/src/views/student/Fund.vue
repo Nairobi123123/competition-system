@@ -35,7 +35,7 @@
           <!-- 状态列 -->
           <td>
             <div style="display: flex; flex-direction: column; gap: 4px;">
-              <span class="badge" :class="statusCls(f.status)">{{ statusText(f.status) }}</span>
+              <span class="badge" :class="fundStatus(f.status).cls">{{ fundStatus(f.status).text }}</span>
               <!-- 🔥 显示打回原因 -->
               <span v-if="f.auditNote && f.auditNote.includes('打回')" style="font-size:12px; color:#F56C6C;">
                 {{ f.auditNote }}
@@ -135,7 +135,7 @@
 import { ref, onMounted } from 'vue'
 import api, { openProtectedFile } from '../../api'
 import { ElMessage } from 'element-plus'
-import { fmtTime } from '../../utils/ui'
+import { fundStatus, fmtTime } from '../../utils/ui'
 
 const list = ref([])
 const myTeams = ref([])
@@ -198,20 +198,4 @@ async function submitBank() {
   load()
 }
 
-function statusText(status) {
-  return {
-    PENDING_TEACHER: '待教师审核',
-    PENDING_COLLEGE: '待学院审核',
-    PENDING_SCHOOL: '待学校审核',
-    APPROVED: '待打款',
-    PAID: '已支付',
-    REJECTED: '已驳回'
-  }[status] || status
-}
-
-function statusCls(status) {
-  if (status === 'APPROVED' || status === 'PAID') return 'st-pass'
-  if (status === 'REJECTED') return 'st-reject'
-  return 'st-pending'
-}
 </script>

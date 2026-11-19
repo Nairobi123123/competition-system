@@ -6,7 +6,6 @@ import com.comp.entity.CompFundApp;
 import com.comp.entity.CompTeam;
 import com.comp.mapper.CompEditionMapper;
 import com.comp.mapper.CompFundAppMapper;
-import com.comp.mapper.CompMessageMapper;
 import com.comp.mapper.CompTeamMapper;
 import com.comp.mapper.CompTeamMemberMapper;
 import com.comp.mapper.CompUserMapper;
@@ -40,8 +39,6 @@ class FundServiceTest {
     @Mock
     private CompEditionMapper editionMapper;
     @Mock
-    private CompMessageMapper messageMapper;
-    @Mock
     private WorkflowService workflowService;
     @InjectMocks
     private FundService service;
@@ -61,6 +58,17 @@ class FundServiceTest {
 
         assertEquals(400, result.getCode());
         assertEquals("报销金额必须大于 0", result.getMsg());
+    }
+
+    @Test
+    void teacherCannotApplyForFunds() {
+        UserContext.set(new UserContext.LoginUser(
+                10L, "t001", "教师", "TEACHER", 1L));
+
+        Result<?> result = service.apply(validApplication());
+
+        assertEquals(400, result.getCode());
+        assertEquals("仅学生可以申请经费", result.getMsg());
     }
 
     @Test

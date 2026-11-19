@@ -6,6 +6,7 @@ import com.comp.entity.CompEdition;
 import com.comp.entity.CompEditionQuota;
 import com.comp.entity.CompEditionRuleVersion;
 import com.comp.entity.CompEditionScope;
+import com.comp.entity.CompTeam;
 import com.comp.mapper.CompEditionMapper;
 import com.comp.mapper.CompEditionQuotaMapper;
 import com.comp.mapper.CompEditionRuleVersionMapper;
@@ -53,6 +54,40 @@ public class RuleVersionService {
         CompEditionRuleVersion version = versionMapper.selectById(ruleVersionId);
         if (version == null || !editionId.equals(version.getEditionId())) return currentRule(editionId);
         return parse(version);
+    }
+
+    public Map<Long, Integer> teamReviewExpertCounts(List<CompTeam> teams) {
+        if (teams.isEmpty()) return Map.of();
+        Set<Long> versionIds = teams.stream().map(CompTeam::getRuleVersionId)
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Set<Long> editionIds = teams.stream().map(CompTeam::getEditionId)
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Map<Long, CompEditionRuleVersion> versions = versionIds.isEmpty() ? Map.of()
+                : versionMapper.selectBatchIds(versionIds).stream()
+                .collect(java.util.stream.Collectors.toMap(CompEditionRuleVersion::getId, item -> item));
+        Map<Long, CompEdition> editions = editionIds.isEmpty() ? Map.of()
+                : editionMapper.selectBatchIds(editionIds).stream()
+                .collect(java.util.stream.Collectors.toMap(CompEdition::getId, item -> item));
+        Map<Long, Integer> result = new LinkedHashMap<>();
+        for (CompTeam team : teams) {
+            CompEdition edition = team.getEditionId() == null ? null : editions.get(team.getEditionId());
+            int fallback = edition == null || edition.getReviewExpertCount() == null
+                    ? 1 : edition.getReviewExpertCount();
+            CompEditionRuleVersion version = team.getRuleVersionId() == null
+                    ? null : versions.get(team.getRuleVersionId());
+            if (version == null || !java.util.Objects.equals(team.getEditionId(), version.getEditionId())) {
+                result.put(team.getId(), Math.max(1, fallback));
+                continue;
+            }
+            try {
+                JsonNode json = objectMapper.readTree(version.getRuleJson());
+                result.put(team.getId(), Math.max(1,
+                        snapshotInt(json, "reviewExpertCount", fallback)));
+            } catch (Exception exception) {
+                throw new IllegalStateException("资格规则版本数据损坏: " + version.getId(), exception);
+            }
+        }
+        return result;
     }
 
     @Transactional

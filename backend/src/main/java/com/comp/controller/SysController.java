@@ -140,11 +140,6 @@ public class SysController {
         return sysService.resetPwd(id);
     }
 
-    @GetMapping("/dict")
-    public Result<Map<String, Object>> dict() {
-        return sysService.dict();
-    }
-
     @GetMapping("/competition-categories")
     public Result<List<Map<String, Object>>> competitionCategories() {
         return categoryService.listAll();
@@ -165,11 +160,6 @@ public class SysController {
     public Result<?> toggleCompetitionCategory(@PathVariable Long id,
                                                @RequestParam boolean enabled) {
         return categoryService.toggle(id, enabled);
-    }
-
-    @GetMapping("/logs")
-    public Result<List<Map<String, Object>>> logs() {
-        return sysService.logs();
     }
 
     @GetMapping("/logs/page")

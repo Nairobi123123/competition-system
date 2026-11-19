@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { roleHomes } from '../config/roleCatalog'
 
 const routes = [
   { path: '/login', component: () => import('../views/Login.vue') },
@@ -62,15 +63,6 @@ const routes = [
 ]
 
 const router = createRouter({ history: createWebHistory(), routes })
-
-const roleHomes = {
-  STUDENT: '/student/dashboard',
-  TEACHER: '/teacher/dashboard',
-  COLLEGE_ADMIN: '/college/dashboard',
-  SCHOOL_ADMIN: '/school/dashboard',
-  EXPERT: '/expert/tasks',
-  SYS_ADMIN: '/sys/dashboard'
-}
 
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')

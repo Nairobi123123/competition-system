@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
@@ -47,15 +49,9 @@ public class CompetitionService {
     private final RuleVersionService ruleVersionService;
     private final CompetitionCategoryService categoryService;
 
-    public Result<List<Competition>> list() {
-        return Result.ok(competitionMapper.selectList(new LambdaQueryWrapper<Competition>()
-                .eq(Competition::getStatus, "PUBLISHED")
-                .orderByDesc(Competition::getId)));
-    }
-
     public Result<List<Map<String, Object>>> open() {
         List<Competition> competitions = competitionMapper.selectList(new LambdaQueryWrapper<Competition>()
-                .eq(Competition::getStatus, "PUBLISHED")
+                .eq(Competition::getStatus, PUBLISHED)
                 .orderByDesc(Competition::getId));
         Set<Long> registeredEditionIds = registeredEditionIds();
         List<Map<String, Object>> result = new ArrayList<>();
@@ -82,7 +78,7 @@ public class CompetitionService {
 
     public Result<List<Map<String, Object>>> catalog() {
         List<Competition> competitions = competitionMapper.selectList(new LambdaQueryWrapper<Competition>()
-                .eq(Competition::getStatus, "PUBLISHED")
+                .eq(Competition::getStatus, PUBLISHED)
                 .orderByDesc(Competition::getId));
         Set<Long> registeredEditionIds = registeredEditionIds();
         List<Map<String, Object>> result = new ArrayList<>();
@@ -92,7 +88,7 @@ public class CompetitionService {
                     .orderByDesc(CompEdition::getId));
             CompEdition openEdition = editions.stream().filter(this::registrationOpen).findFirst().orElse(null);
             boolean hasNotStarted = editions.stream().anyMatch(edition ->
-                    "NOT_STARTED".equals(edition.getStatus())
+                    NOT_STARTED.equals(edition.getStatus())
                             && (edition.getRegisterStart() == null
                             || LocalDateTime.now().isBefore(edition.getRegisterStart())));
             Map<String, Object> row = competitionMap(competition);
@@ -113,15 +109,11 @@ public class CompetitionService {
                 new LambdaQueryWrapper<Competition>().orderByDesc(Competition::getId)));
     }
 
-    public Result<Competition> detail(Long id) {
-        return Result.ok(competitionMapper.selectById(id));
-    }
-
     public Result<Competition> create(Competition competition) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以新增竞赛");
         String error = validateCompetition(competition);
         if (error != null) return Result.fail(error);
-        competition.setStatus("DRAFT");
+        competition.setStatus(DRAFT);
         competition.setCreateBy(UserContext.userId());
         competitionMapper.insert(competition);
         workflowService.record("新增竞赛", "COMPETITION", competition.getId(),
@@ -142,7 +134,7 @@ public class CompetitionService {
 
     public Result<?> publish(Long id, String status) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以发布竞赛");
-        if (!Set.of("DRAFT", "PUBLISHED", "CLOSED").contains(status)) return Result.fail("竞赛状态不正确");
+        if (!Set.of(DRAFT, PUBLISHED, CLOSED).contains(status)) return Result.fail("竞赛状态不正确");
         Competition competition = competitionMapper.selectById(id);
         if (competition == null) return Result.fail("竞赛不存在");
         competition.setStatus(status);
@@ -152,16 +144,34 @@ public class CompetitionService {
         return Result.ok();
     }
 
-    public Result<List<CompEdition>> editions(Long competitionId) {
-        return Result.ok(editionMapper.selectList(new LambdaQueryWrapper<CompEdition>()
-                .eq(CompEdition::getCompetitionId, competitionId)
-                .orderByDesc(CompEdition::getId)));
-    }
-
     public Result<List<CompEdition>> editionsAll() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以维护届次");
         return Result.ok(editionMapper.selectList(
                 new LambdaQueryWrapper<CompEdition>().orderByDesc(CompEdition::getId)));
+    }
+
+    public Result<List<Map<String, Object>>> filterOptions() {
+        if (!UserContext.is("SCHOOL_ADMIN", "COLLEGE_ADMIN")) {
+            return Result.fail(403, "仅学校或学院管理员可以查看竞赛筛选数据");
+        }
+        List<Competition> competitions = competitionMapper.selectList(
+                new LambdaQueryWrapper<Competition>()
+                        .eq(Competition::getStatus, PUBLISHED)
+                        .orderByDesc(Competition::getId));
+        List<CompEdition> editions = editionMapper.selectList(
+                new LambdaQueryWrapper<CompEdition>().orderByDesc(CompEdition::getId));
+        return Result.ok(competitions.stream().map(competition -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", competition.getId());
+            row.put("name", competition.getName());
+            row.put("editions", editions.stream()
+                    .filter(edition -> Objects.equals(edition.getCompetitionId(), competition.getId()))
+                    .map(edition -> Map.<String, Object>of(
+                            "id", edition.getId(),
+                            "name", edition.getEditionName()))
+                    .toList());
+            return row;
+        }).toList());
     }
 
     @Transactional
@@ -185,8 +195,8 @@ public class CompetitionService {
         if (edition.getIsTeam() == null) edition.setIsTeam(1);
         if (edition.getId() == null) editionMapper.insert(edition);
         else editionMapper.updateById(edition);
-        if (!"PUBLISHED".equals(competition.getStatus())) {
-            competition.setStatus("PUBLISHED");
+        if (!PUBLISHED.equals(competition.getStatus())) {
+            competition.setStatus(PUBLISHED);
             competitionMapper.updateById(competition);
         }
         ruleVersionService.createSnapshotFromCurrentEdition(edition.getId());
@@ -292,7 +302,7 @@ public class CompetitionService {
                 long used = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
                         .eq(CompTeam::getEditionId, editionId)
                         .eq(CompTeam::getCollegeId, collegeId)
-                        .in(CompTeam::getStatus, "APPROVED", "RECOMMENDED"));
+                        .in(CompTeam::getStatus, APPROVED, RECOMMENDED));
                 if (quota < used) {
                     return Result.fail("学院名额不能低于当前已通过数量（已用 " + used + "）");
                 }
@@ -386,7 +396,7 @@ public class CompetitionService {
     }
 
     private boolean registrationOpen(CompEdition edition) {
-        if (!"REGISTERING".equals(edition.getStatus())) return false;
+        if (!REGISTERING.equals(edition.getStatus())) return false;
         LocalDateTime now = LocalDateTime.now();
         if (edition.getRegisterStart() != null && now.isBefore(edition.getRegisterStart())) return false;
         return edition.getRegisterEnd() == null || !now.isAfter(edition.getRegisterEnd());
@@ -397,10 +407,10 @@ public class CompetitionService {
         Set<Long> result = new HashSet<>();
         List<CompTeamMember> rows = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getUserId, UserContext.userId())
-                .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
+                .in(CompTeamMember::getStatus, PENDING, ACCEPTED));
         for (CompTeamMember row : rows) {
             CompTeam team = teamMapper.selectById(row.getTeamId());
-            if (team != null && !Set.of("CANCELED", "REJECTED").contains(team.getStatus())) {
+            if (team != null && !Set.of(CANCELED, REJECTED).contains(team.getStatus())) {
                 result.add(team.getEditionId());
             }
         }
@@ -456,7 +466,7 @@ public class CompetitionService {
         if (competition == null) {
             return Result.fail("竞赛不存在或已被删除");
         }
-        if (!"DRAFT".equals(competition.getStatus())) {
+        if (!DRAFT.equals(competition.getStatus())) {
             return Result.fail("仅草稿状态的竞赛可以删除，已发布竞赛请先关闭并归档");
         }
 

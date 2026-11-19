@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
@@ -35,7 +37,7 @@ public class ReviewService {
         if (!UserContext.is("EXPERT")) return Result.fail("仅评审专家可以查看评审任务");
         List<CompReviewTask> tasks = reviewMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getExpertId, UserContext.userId())
-                .ne(CompReviewTask::getStatus, "VOIDED")
+                .ne(CompReviewTask::getStatus, VOIDED)
                 .orderByDesc(CompReviewTask::getId));
         return Result.ok(tasks.stream().map(this::taskMap).collect(Collectors.toList()));
     }
@@ -45,7 +47,7 @@ public class ReviewService {
         Page<CompReviewTask> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
         reviewMapper.selectPage(paging, new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getExpertId, UserContext.userId())
-                .ne(CompReviewTask::getStatus, "VOIDED")
+                .ne(CompReviewTask::getStatus, VOIDED)
                 .orderByDesc(CompReviewTask::getId));
         return Result.ok(PageResult.of(
                 paging.getRecords().stream().map(this::taskMap).toList(), paging));
@@ -67,7 +69,7 @@ public class ReviewService {
         List<Map<String, Object>> result = new ArrayList<>();
         for (CompWork work : works) {
             CompTeam team = teamMapper.selectById(work.getTeamId());
-            if (team == null || !"APPROVED".equals(team.getStatus())) continue;
+            if (team == null || !APPROVED.equals(team.getStatus())) continue;
             int requiredCount = requiredExpertCount(team);
             List<CompReviewTask> tasks = activeTasks(work.getTeamId());
             if (tasks.size() >= requiredCount) continue;
@@ -86,7 +88,7 @@ public class ReviewService {
             row.put("submitTime", work.getSubmitTime());
             row.put("assignedCount", tasks.size());
             row.put("completedCount", tasks.stream()
-                    .filter(task -> "COMPLETED".equals(task.getStatus())).count());
+                    .filter(task -> COMPLETED.equals(task.getStatus())).count());
             row.put("requiredCount", requiredCount);
             row.put("assignedExpertIds", tasks.stream().map(CompReviewTask::getExpertId).toList());
             row.put("assignedExpertNames", assignedExperts.stream().map(UserView::realName).toList());
@@ -179,7 +181,7 @@ public class ReviewService {
                 || work.getFilePath().isBlank()) {
             return Result.fail("作品尚未提交，不能分配评审");
         }
-        if (!"APPROVED".equals(team.getStatus())) {
+        if (!APPROVED.equals(team.getStatus())) {
             return Result.fail("仅学院审核通过且尚未推荐的队伍可以分配评审");
         }
         if (expert == null || !Objects.equals(expert.getUserType(), "EXPERT")
@@ -198,14 +200,14 @@ public class ReviewService {
                 .eq(CompReviewTask::getTeamId, teamId)
                 .eq(CompReviewTask::getExpertId, expertId)
                 .last("limit 1"));
-        if (existing != null && !"VOIDED".equals(existing.getStatus())) {
+        if (existing != null && !VOIDED.equals(existing.getStatus())) {
             return Result.fail("该作品已经分配给此专家");
         }
         CompReviewTask task = existing == null ? new CompReviewTask() : existing;
         task.setEditionId(team.getEditionId());
         task.setExpertId(expertId);
         task.setTeamId(teamId);
-        task.setStatus("PENDING");
+        task.setStatus(PENDING);
         task.setScore(null);
         task.setComment(null);
         task.setCreateTime(LocalDateTime.now());
@@ -225,9 +227,9 @@ public class ReviewService {
         CompReviewTask task = reviewMapper.selectByIdForUpdate(taskId);
         if (task == null) return Result.fail("评审任务不存在");
         if (!Objects.equals(task.getExpertId(), UserContext.userId())) return Result.fail("无权处理该评审任务");
-        if (!"PENDING".equals(task.getStatus())) return Result.fail("评分已提交，不能重复修改");
+        if (!PENDING.equals(task.getStatus())) return Result.fail("评分已提交，不能重复修改");
         CompTeam team = teamMapper.selectById(task.getTeamId());
-        if (team == null || !"APPROVED".equals(team.getStatus())) {
+        if (team == null || !APPROVED.equals(team.getStatus())) {
             return Result.fail("队伍当前不在专家评审环节");
         }
         BigDecimal score;
@@ -243,13 +245,13 @@ public class ReviewService {
         if (comment.isBlank()) return Result.fail("请填写评审意见");
         task.setScore(score);
         task.setComment(comment);
-        task.setStatus("COMPLETED");
+        task.setStatus(COMPLETED);
         task.setSubmitTime(LocalDateTime.now());
         reviewMapper.updateById(task);
         List<CompReviewTask> activeTasks = activeTasks(team.getId());
         int requiredCount = requiredExpertCount(team);
         long completedCount = activeTasks.stream()
-                .filter(item -> "COMPLETED".equals(item.getStatus()))
+                .filter(item -> COMPLETED.equals(item.getStatus()))
                 .count();
         if (completedCount >= requiredCount) {
             workflowService.notify(team.getLeaderId(), "专家评审已完成",
@@ -292,7 +294,7 @@ public class ReviewService {
     private List<CompReviewTask> activeTasks(Long teamId) {
         return reviewMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getTeamId, teamId)
-                .in(CompReviewTask::getStatus, "PENDING", "COMPLETED")
+                .in(CompReviewTask::getStatus, PENDING, COMPLETED)
                 .orderByAsc(CompReviewTask::getId));
     }
 

@@ -18,12 +18,6 @@ public class MessageService {
 
     private final CompMessageMapper messageMapper;
 
-    public Result<List<CompMessage>> my() {
-        return Result.ok(messageMapper.selectList(new LambdaQueryWrapper<CompMessage>()
-                .eq(CompMessage::getUserId, UserContext.userId())
-                .orderByDesc(CompMessage::getId)));
-    }
-
     public Result<PageResult<CompMessage>> myPage(int page, int size) {
         Page<CompMessage> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
         messageMapper.selectPage(paging, new LambdaQueryWrapper<CompMessage>()

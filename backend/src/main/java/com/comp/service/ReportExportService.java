@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.CsvUtils;
 import com.comp.common.Result;
@@ -145,7 +147,7 @@ public class ReportExportService {
                 .eq(collegeId != null, CompCollege::getId, collegeId)
                 .orderByAsc(CompCollege::getId));
         List<CompTeam> approvedTeams = teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
-                .in(CompTeam::getStatus, "APPROVED", "RECOMMENDED")
+                .in(CompTeam::getStatus, APPROVED, RECOMMENDED)
                 .eq(editionId != null, CompTeam::getEditionId, editionId)
                 .eq(collegeId != null, CompTeam::getCollegeId, collegeId));
         Map<String, Long> used = approvedTeams.stream().collect(Collectors.groupingBy(
@@ -176,7 +178,7 @@ public class ReportExportService {
         List<Long> teamIds = teams.stream().map(CompTeam::getId).toList();
         List<CompReviewTask> tasks = reviewMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
                 .in(CompReviewTask::getTeamId, teamIds)
-                .ne(CompReviewTask::getStatus, "VOIDED")
+                .ne(CompReviewTask::getStatus, VOIDED)
                 .orderByAsc(CompReviewTask::getTeamId)
                 .orderByAsc(CompReviewTask::getId));
         Map<Long, List<CompReviewTask>> byTeam = tasks.stream()
@@ -185,7 +187,7 @@ public class ReportExportService {
         for (CompTeam team : teams) {
             List<CompReviewTask> teamTasks = byTeam.getOrDefault(team.getId(), List.of());
             List<CompReviewTask> completed = teamTasks.stream()
-                    .filter(task -> "COMPLETED".equals(task.getStatus()) && task.getScore() != null)
+                    .filter(task -> COMPLETED.equals(task.getStatus()) && task.getScore() != null)
                     .toList();
             BigDecimal average = completed.isEmpty() ? null : completed.stream()
                     .map(CompReviewTask::getScore).reduce(BigDecimal.ZERO, BigDecimal::add)
@@ -360,7 +362,7 @@ public class ReportExportService {
         List<Long> teamIds = teams.stream().map(CompTeam::getId).toList();
         List<CompTeamMember> members = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                 .in(CompTeamMember::getTeamId, teamIds)
-                .eq(CompTeamMember::getStatus, "ACCEPTED"));
+                .eq(CompTeamMember::getStatus, ACCEPTED));
         Set<Long> userIds = members.stream().map(CompTeamMember::getUserId).collect(Collectors.toSet());
         Map<Long, CompUser> users = userIds.isEmpty() ? Map.of()
                 : userMapper.selectBatchIds(userIds).stream()
@@ -396,7 +398,7 @@ public class ReportExportService {
         Map<Long, List<CompTeamMember>> membersByTeam = teamIds.isEmpty() ? Map.of()
                 : memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                         .in(CompTeamMember::getTeamId, teamIds)
-                        .eq(CompTeamMember::getStatus, "ACCEPTED"))
+                        .eq(CompTeamMember::getStatus, ACCEPTED))
                 .stream().collect(Collectors.groupingBy(
                         CompTeamMember::getTeamId, LinkedHashMap::new, Collectors.toList()));
         membersByTeam.values().forEach(members -> members.forEach(member -> userSet.add(member.getUserId())));

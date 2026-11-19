@@ -159,7 +159,7 @@ function handleCompChange() {
 onMounted(async () => {
   await load()
   try {
-    const { data } = await api.get('/credit/competition/filter-options')
+    const { data } = await api.get('/competition/filter-options')
     filterOptions.value = data
   } catch (e) {
     console.error("获取字典失败", e)

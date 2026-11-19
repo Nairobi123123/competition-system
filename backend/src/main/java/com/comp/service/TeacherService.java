@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
@@ -27,25 +29,26 @@ public class TeacherService {
         if (!UserContext.is("TEACHER")) return Result.fail("仅指导教师可以查看教师工作台");
         Long teacherId = UserContext.userId();
         long pending = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
-                .eq(CompTeam::getTeacherId, teacherId).eq(CompTeam::getStatus, "PENDING_TEACHER"));
+                .eq(CompTeam::getTeacherId, teacherId).eq(CompTeam::getStatus, PENDING_TEACHER));
         long totalTeams = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getTeacherId, teacherId).eq(CompTeam::getTeacherConfirm, 1));
         long returned = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getTeacherId, teacherId)
-                .eq(CompTeam::getStatus, "REJECTED"));
+                .eq(CompTeam::getStatus, REJECTED));
         List<CompTeam> myTeams = teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getTeacherId, teacherId)
                 .eq(CompTeam::getTeacherConfirm, 1)
-                .ne(CompTeam::getStatus, "CANCELED"));
+                .ne(CompTeam::getStatus, CANCELED));
 
-        long works = myTeams.stream().filter(team -> workMapper.selectOne(new LambdaQueryWrapper<CompWork>()
-                .eq(CompWork::getTeamId, team.getId())) != null).count();
+        List<Long> myTeamIds = myTeams.stream().map(CompTeam::getId).toList();
+        long works = myTeamIds.isEmpty() ? 0 : workMapper.selectCount(
+                new LambdaQueryWrapper<CompWork>().in(CompWork::getTeamId, myTeamIds));
         long awards = awardMapper.selectCount(new LambdaQueryWrapper<CompAward>()
-                .eq(CompAward::getStatus, "APPROVED")
+                .eq(CompAward::getStatus, APPROVED)
                 .inSql(CompAward::getTeamId,
                         "SELECT id FROM comp_team WHERE teacher_id = " + teacherId));
         long pendingFund = fundMapper.selectCount(new LambdaQueryWrapper<CompFundApp>()
-                .eq(CompFundApp::getStatus, "PENDING_TEACHER")
+                .eq(CompFundApp::getStatus, PENDING_TEACHER)
                 .inSql(CompFundApp::getTeamId,
                         "SELECT id FROM comp_team WHERE teacher_id = " + teacherId));
         Map<String, Object> result = new HashMap<>();
@@ -62,8 +65,8 @@ public class TeacherService {
         if (!UserContext.is("TEACHER")) return Result.fail("仅指导教师可以查看指导队伍");
         List<CompTeam> teams = teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getTeacherId, UserContext.userId())
-                .ne(CompTeam::getStatus, "CANCELED")
-                .and(w -> w.eq(CompTeam::getStatus, "PENDING_TEACHER")
+                .ne(CompTeam::getStatus, CANCELED)
+                .and(w -> w.eq(CompTeam::getStatus, PENDING_TEACHER)
                         .or().eq(CompTeam::getTeacherConfirm, 1))
                 .orderByDesc(CompTeam::getId));
         return Result.ok(teams.stream().map(team -> {
@@ -92,9 +95,21 @@ public class TeacherService {
 
         List<CompTeam> teams = teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                         .eq(CompTeam::getTeacherId, UserContext.userId())
-                        .ne(CompTeam::getStatus, "CANCELED")
+                        .eq(CompTeam::getTeacherConfirm, 1)
+                        .ne(CompTeam::getStatus, CANCELED)
                         .orderByDesc(CompTeam::getId)
         );
+        if (teams.isEmpty()) return Result.ok(List.of());
+        List<Long> teamIds = teams.stream().map(CompTeam::getId).toList();
+        Map<Long, CompWork> works = workMapper.selectList(new LambdaQueryWrapper<CompWork>()
+                        .in(CompWork::getTeamId, teamIds))
+                .stream().collect(Collectors.toMap(CompWork::getTeamId, item -> item, (left, right) -> left));
+        Map<Long, Long> versionCounts = workVersionMapper.selectList(
+                        new LambdaQueryWrapper<CompWorkVersion>()
+                                .in(CompWorkVersion::getTeamId, teamIds)
+                                .ne(CompWorkVersion::getStatus, VOIDED))
+                .stream().collect(Collectors.groupingBy(
+                        CompWorkVersion::getTeamId, Collectors.counting()));
 
         return Result.ok(teams.stream().map(team -> {
             Map<String, Object> row = new HashMap<>();
@@ -102,16 +117,12 @@ public class TeacherService {
             row.put("teamName", team.getTeamName());
             row.put("teamStatus", team.getStatus());
             row.put("rejectReason", team.getRejectReason());
-            CompWork work = workMapper.selectOne(
-                    new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, team.getId()));
+            CompWork work = works.get(team.getId());
             row.put("workTitle", work == null ? null : work.getWorkTitle());
             row.put("submitTime", work == null ? null : work.getSubmitTime());
             row.put("version", work == null ? null : work.getVersion());
             row.put("hasFile", work != null && work.getFilePath() != null);
-            row.put("versionCount", workVersionMapper.selectCount(
-                    new LambdaQueryWrapper<CompWorkVersion>()
-                            .eq(CompWorkVersion::getTeamId, team.getId())
-                            .ne(CompWorkVersion::getStatus, "VOIDED")));
+            row.put("versionCount", versionCounts.getOrDefault(team.getId(), 0L));
             return row;
         }).collect(Collectors.toList()));
     }
@@ -120,8 +131,8 @@ public class TeacherService {
         if (!UserContext.is("TEACHER")) return Result.fail("仅指导教师可以查看指导成果");
         List<CompTeam> teams = teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getTeacherId, UserContext.userId())
-                .ne(CompTeam::getStatus, "CANCELED")
-                .and(w -> w.eq(CompTeam::getStatus, "PENDING_TEACHER")
+                .ne(CompTeam::getStatus, CANCELED)
+                .and(w -> w.eq(CompTeam::getStatus, PENDING_TEACHER)
                         .or().eq(CompTeam::getTeacherConfirm, 1)));
         List<Long> teamIds = teams.stream().map(CompTeam::getId).collect(Collectors.toList());
         if (teamIds.isEmpty()) return Result.ok(Collections.emptyList());

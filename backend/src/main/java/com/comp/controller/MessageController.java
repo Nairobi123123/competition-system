@@ -16,11 +16,6 @@ public class MessageController {
 
     private final MessageService messageService;
 
-    @GetMapping("/my")
-    public Result<List<CompMessage>> my() {
-        return messageService.my();
-    }
-
     @GetMapping("/my/page")
     public Result<PageResult<CompMessage>> myPage(@RequestParam(defaultValue = "1") int page,
                                                   @RequestParam(defaultValue = "20") int size) {

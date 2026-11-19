@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
@@ -45,46 +47,20 @@ public class AwardService {
     @Value("${upload.dir}")
     private String uploadDir;
 
-    public Result<List<Map<String, Object>>> candidates() {
-        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以登记获奖");
-        Map<Long, List<CompReviewTask>> grouped = groupedReviewTasks();
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (Map.Entry<Long, List<CompReviewTask>> entry : grouped.entrySet()) {
-            CompTeam team = teamMapper.selectById(entry.getKey());
-            if (team == null || !"RECOMMENDED".equals(team.getStatus())) continue;
-            CompEdition edition = editionMapper.selectById(team.getEditionId());
-            ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(team));
-            if (!aggregate.complete()) continue;
-            CompAward existingAward = awardMapper.selectOne(new LambdaQueryWrapper<CompAward>()
-                    .eq(CompAward::getTeamId, team.getId())
-                    .orderByDesc(CompAward::getId)
-                    .last("limit 1"));
-            if (existingAward != null && !"REJECTED".equals(existingAward.getStatus())) continue;
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("teamId", team.getId());
-            row.put("teamName", team.getTeamName());
-            row.put("editionId", team.getEditionId());
-            putAggregate(row, aggregate);
-            row.put("editionName", editionName(team.getEditionId()));
-            Competition competition = edition == null ? null : competitionMapper.selectById(edition.getCompetitionId());
-            row.put("editionLabel", edition == null ? "届次信息待补全" : edition.getEditionName());
-            row.put("competitionId", competition == null ? null : competition.getId());
-            row.put("competitionName", competition == null ? "竞赛信息待补全" : competition.getName());
-            row.put("level", competition == null ? "" : competition.getLevel());
-            result.add(row);
-        }
-        return Result.ok(result);
-    }
-
     public Result<List<Map<String, Object>>> scoreboard() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看专家评分汇总");
         Map<Long, List<CompReviewTask>> grouped = groupedReviewTasks();
+        Set<Long> expertIds = grouped.values().stream().flatMap(List::stream)
+                .map(CompReviewTask::getExpertId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, CompUser> experts = expertIds.isEmpty() ? Map.of()
+                : userMapper.selectBatchIds(expertIds).stream()
+                .collect(Collectors.toMap(CompUser::getId, item -> item));
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map.Entry<Long, List<CompReviewTask>> entry : grouped.entrySet()) {
             CompTeam team = teamMapper.selectById(entry.getKey());
-            if (team == null || !"RECOMMENDED".equals(team.getStatus())) continue;
+            if (team == null || !RECOMMENDED.equals(team.getStatus())) continue;
             CompEdition edition = editionMapper.selectById(team.getEditionId());
-            ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(team));
+            ReviewAggregate aggregate = aggregate(entry.getValue(), requiredReviewCount(team), experts);
             Competition competition = edition == null ? null : competitionMapper.selectById(edition.getCompetitionId());
             CompAward award = awardMapper.selectList(new LambdaQueryWrapper<CompAward>()
                             .eq(CompAward::getTeamId, team.getId())
@@ -153,13 +129,13 @@ public class AwardService {
 
         CompTeam team = teamMapper.selectByIdForUpdate(award.getTeamId());
         if (team == null) return Result.fail("获奖队伍不存在");
-        if (!"RECOMMENDED".equals(team.getStatus())) {
+        if (!RECOMMENDED.equals(team.getStatus())) {
             return Result.fail("仅学校已完成推荐且评分完整的队伍可以登记获奖");
         }
         int requiredReviewCount = requiredReviewCount(team);
         List<CompReviewTask> tasks = activeReviewTasks(team.getId());
         long completed = tasks.stream()
-                .filter(task -> "COMPLETED".equals(task.getStatus())).count();
+                .filter(task -> COMPLETED.equals(task.getStatus())).count();
         if (completed < requiredReviewCount) {
             return Result.fail("评审尚未完成，需要 " + requiredReviewCount
                     + " 名专家，当前已完成 " + completed + " 名");
@@ -168,13 +144,13 @@ public class AwardService {
                 .eq(CompAward::getTeamId, team.getId())
                 .orderByDesc(CompAward::getId)
                 .last("limit 1"));
-        if (existing != null && !"REJECTED".equals(existing.getStatus())) {
+        if (existing != null && !REJECTED.equals(existing.getStatus())) {
             return Result.fail("该队伍已经登记过获奖");
         }
 
         if (existing != null) award.setId(existing.getId());
         award.setEditionId(team.getEditionId());
-        award.setStatus("PENDING_COLLEGE");
+        award.setStatus(PENDING_COLLEGE);
         award.setStatusChangedAt(LocalDateTime.now());
         award.setCollegeAuditBy(null);
         award.setSchoolAuditBy(null);
@@ -191,38 +167,13 @@ public class AwardService {
         return Result.ok(award);
     }
 
-    public Result<?> list() {
-        if (!UserContext.is("SCHOOL_ADMIN", "COLLEGE_ADMIN")) return Result.fail("无权查看获奖记录");
-        List<CompAward> awards = awardMapper.selectList(
-                new LambdaQueryWrapper<CompAward>().orderByDesc(CompAward::getId));
-        if (UserContext.is("SCHOOL_ADMIN")) return Result.ok(awards);
-
-        CompUser admin = userMapper.selectById(UserContext.userId());
-        if (admin == null || admin.getCollegeId() == null) return Result.fail("学院管理员未绑定学院");
-        return Result.ok(withTeamInfo(awards).stream()
-                .filter(row -> Objects.equals(row.get("collegeId"), admin.getCollegeId()))
-                .collect(Collectors.toList()));
-    }
-
-    public Result<List<Map<String, Object>>> pendingCollege() {
-        if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以初核获奖");
-        CompUser admin = userMapper.selectById(UserContext.userId());
-        if (admin == null || admin.getCollegeId() == null) return Result.fail("学院管理员未绑定学院");
-        List<CompAward> awards = awardMapper.selectList(new LambdaQueryWrapper<CompAward>()
-                .eq(CompAward::getStatus, "PENDING_COLLEGE")
-                .orderByDesc(CompAward::getId));
-        return Result.ok(withTeamInfo(awards).stream()
-                .filter(row -> Objects.equals(row.get("collegeId"), admin.getCollegeId()))
-                .collect(Collectors.toList()));
-    }
-
     public Result<PageResult<Map<String, Object>>> pendingCollegePage(int page, int size) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以初核获奖");
         CompUser admin = userMapper.selectById(UserContext.userId());
         if (admin == null || admin.getCollegeId() == null) return Result.fail("学院管理员未绑定学院");
         Page<CompAward> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
         awardMapper.selectPage(paging, new LambdaQueryWrapper<CompAward>()
-                .eq(CompAward::getStatus, "PENDING_COLLEGE")
+                .eq(CompAward::getStatus, PENDING_COLLEGE)
                 .inSql(CompAward::getTeamId,
                         "SELECT id FROM comp_team WHERE college_id = " + admin.getCollegeId())
                 .orderByDesc(CompAward::getId));
@@ -234,7 +185,7 @@ public class AwardService {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以初核获奖");
         CompAward award = awardMapper.selectByIdForUpdate(id);
         if (award == null) return Result.fail("获奖记录不存在");
-        if (!"PENDING_COLLEGE".equals(award.getStatus())) return Result.fail("该获奖记录当前不在学院初核环节");
+        if (!PENDING_COLLEGE.equals(award.getStatus())) return Result.fail("该获奖记录当前不在学院初核环节");
         CompTeam team = teamMapper.selectById(award.getTeamId());
         CompUser admin = userMapper.selectById(UserContext.userId());
         if (team == null || admin == null || !Objects.equals(team.getCollegeId(), admin.getCollegeId())) {
@@ -243,7 +194,7 @@ public class AwardService {
         boolean pass = "true".equals(body.get("pass"));
         String note = stringValue(body.get("note"));
         if (!pass && note.isBlank()) return Result.fail("请填写学院驳回原因");
-        award.setStatus(pass ? "PENDING_SCHOOL" : "REJECTED");
+        award.setStatus(pass ? PENDING_SCHOOL : REJECTED);
         award.setStatusChangedAt(LocalDateTime.now());
         award.setCollegeAuditBy(UserContext.userId());
         award.setAuditNote(note);
@@ -260,19 +211,11 @@ public class AwardService {
         return Result.ok();
     }
 
-    public Result<List<Map<String, Object>>> pendingSchool() {
-        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以复核获奖");
-        List<CompAward> awards = awardMapper.selectList(new LambdaQueryWrapper<CompAward>()
-                .eq(CompAward::getStatus, "PENDING_SCHOOL")
-                .orderByDesc(CompAward::getId));
-        return Result.ok(withTeamInfo(awards));
-    }
-
     public Result<PageResult<Map<String, Object>>> pendingSchoolPage(int page, int size) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以复核获奖");
         Page<CompAward> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
         awardMapper.selectPage(paging, new LambdaQueryWrapper<CompAward>()
-                .eq(CompAward::getStatus, "PENDING_SCHOOL")
+                .eq(CompAward::getStatus, PENDING_SCHOOL)
                 .orderByDesc(CompAward::getId));
         return Result.ok(PageResult.of(withTeamInfo(paging.getRecords()), paging));
     }
@@ -282,12 +225,12 @@ public class AwardService {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以复核获奖");
         CompAward award = awardMapper.selectByIdForUpdate(id);
         if (award == null) return Result.fail("获奖记录不存在");
-        if (!"PENDING_SCHOOL".equals(award.getStatus())) return Result.fail("该获奖记录当前不在学校复核环节");
+        if (!PENDING_SCHOOL.equals(award.getStatus())) return Result.fail("该获奖记录当前不在学校复核环节");
 
         boolean pass = "true".equals(body.get("pass"));
         String note = stringValue(body.get("note"));
         if (!pass && note.isBlank()) return Result.fail("请填写学校驳回原因");
-        award.setStatus(pass ? "APPROVED" : "REJECTED");
+        award.setStatus(pass ? APPROVED : REJECTED);
         award.setStatusChangedAt(LocalDateTime.now());
         award.setSchoolAuditBy(UserContext.userId());
         award.setAuditNote(note);
@@ -369,7 +312,7 @@ public class AwardService {
 
     private Map<Long, List<CompReviewTask>> groupedReviewTasks() {
         List<CompReviewTask> tasks = reviewTaskMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
-                .in(CompReviewTask::getStatus, "PENDING", "COMPLETED")
+                .in(CompReviewTask::getStatus, PENDING, COMPLETED)
                 .orderByDesc(CompReviewTask::getSubmitTime)
                 .orderByDesc(CompReviewTask::getId));
         Map<Long, List<CompReviewTask>> grouped = new LinkedHashMap<>();
@@ -382,7 +325,7 @@ public class AwardService {
     private List<CompReviewTask> activeReviewTasks(Long teamId) {
         return reviewTaskMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getTeamId, teamId)
-                .in(CompReviewTask::getStatus, "PENDING", "COMPLETED")
+                .in(CompReviewTask::getStatus, PENDING, COMPLETED)
                 .orderByAsc(CompReviewTask::getId));
     }
 
@@ -392,9 +335,10 @@ public class AwardService {
         return Math.max(1, rule.reviewExpertCount());
     }
 
-    private ReviewAggregate aggregate(List<CompReviewTask> tasks, int requiredCount) {
+    private ReviewAggregate aggregate(List<CompReviewTask> tasks, int requiredCount,
+                                      Map<Long, CompUser> experts) {
         List<CompReviewTask> completed = tasks.stream()
-                .filter(task -> "COMPLETED".equals(task.getStatus()) && task.getScore() != null)
+                .filter(task -> COMPLETED.equals(task.getStatus()) && task.getScore() != null)
                 .toList();
         BigDecimal average = null;
         BigDecimal minimum = null;
@@ -416,7 +360,7 @@ public class AwardService {
             average = total.divide(BigDecimal.valueOf(completed.size()), 2, RoundingMode.HALF_UP);
         }
         List<Map<String, Object>> reviews = tasks.stream().map(task -> {
-            CompUser expert = userMapper.selectById(task.getExpertId());
+            CompUser expert = experts.get(task.getExpertId());
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("expertId", task.getExpertId());
             row.put("expertName", expert == null ? "评审专家" : expert.getRealName());

@@ -328,7 +328,7 @@ const filteredScoreGroups = computed(() => {
 onMounted(async () => {
   await loadAll()
   try {
-    const { data } = await api.get('/credit/competition/filter-options')
+    const { data } = await api.get('/competition/filter-options')
     filterOptions.value = data
   } catch (e) {
     console.error("获取竞赛级联字典失败", e)

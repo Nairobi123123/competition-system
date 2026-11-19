@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
@@ -51,17 +53,17 @@ public class WorkService {
         if (team == null) return Result.fail("队伍不存在");
         if (!Objects.equals(team.getLeaderId(), UserContext.userId())) return Result.fail("仅队长可以提交作品");
 
-        if ("RECOMMENDED".equals(team.getStatus())) {
+        if (RECOMMENDED.equals(team.getStatus())) {
             return Result.fail("作品已完成评审和校级推荐，不能再修改");
         }
-        if (!"APPROVED".equals(team.getStatus())) {
+        if (!APPROVED.equals(team.getStatus())) {
             return Result.fail("报名尚未通过审核，请先完成报名修改和审批");
         }
 
         long activeReviewCount = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getTeamId, teamId)
-                .in(CompReviewTask::getStatus, "PENDING", "COMPLETED"));
-        if (activeReviewCount > 0 && !"REJECTED".equals(team.getStatus())) {
+                .in(CompReviewTask::getStatus, PENDING, COMPLETED));
+        if (activeReviewCount > 0 && !REJECTED.equals(team.getStatus())) {
             return Result.fail("作品已进入评审，不能继续修改");
         }
 
@@ -93,9 +95,9 @@ public class WorkService {
         List<CompWorkVersion> currentVersions = workVersionMapper.selectList(
                 new LambdaQueryWrapper<CompWorkVersion>()
                         .eq(CompWorkVersion::getTeamId, teamId)
-                        .eq(CompWorkVersion::getStatus, "CURRENT"));
+                        .eq(CompWorkVersion::getStatus, CURRENT));
         for (CompWorkVersion currentVersion : currentVersions) {
-            currentVersion.setStatus("HISTORY");
+            currentVersion.setStatus(HISTORY);
             workVersionMapper.updateById(currentVersion);
         }
 
@@ -107,7 +109,7 @@ public class WorkService {
         version.setFilePath("works/" + storedName);
         version.setSubmittedBy(UserContext.userId());
         version.setSubmittedAt(submittedAt);
-        version.setStatus("CURRENT");
+        version.setStatus(CURRENT);
         workVersionMapper.insert(version);
 
         work.setTeamId(teamId);
@@ -141,11 +143,11 @@ public class WorkService {
         List<CompWorkVersion> versions = workVersionMapper.selectList(
                 new LambdaQueryWrapper<CompWorkVersion>()
                         .eq(CompWorkVersion::getTeamId, teamId)
-                        .ne(CompWorkVersion::getStatus, "VOIDED")
+                        .ne(CompWorkVersion::getStatus, VOIDED)
                         .orderByDesc(CompWorkVersion::getVersionNo));
         if (UserContext.is("EXPERT")) {
             versions = versions.stream()
-                    .filter(version -> "CURRENT".equals(version.getStatus()))
+                    .filter(version -> CURRENT.equals(version.getStatus()))
                     .toList();
         }
         return Result.ok(versions);
@@ -155,7 +157,7 @@ public class WorkService {
         CompTeam team = teamMapper.selectById(teamId);
         CompWorkVersion current = workVersionMapper.selectOne(new LambdaQueryWrapper<CompWorkVersion>()
                 .eq(CompWorkVersion::getTeamId, teamId)
-                .eq(CompWorkVersion::getStatus, "CURRENT")
+                .eq(CompWorkVersion::getStatus, CURRENT)
                 .orderByDesc(CompWorkVersion::getVersionNo)
                 .last("limit 1"));
         CompWork work = workMapper.selectOne(
@@ -177,7 +179,7 @@ public class WorkService {
         if (version == null) return false;
         CompTeam team = teamMapper.selectById(version.getTeamId());
         if (!teamAccessService.canAccessWork(team)) return false;
-        return !UserContext.is("EXPERT") || "CURRENT".equals(version.getStatus());
+        return !UserContext.is("EXPERT") || CURRENT.equals(version.getStatus());
     }
 
     private DownloadFile downloadFile(String filePath, String fileName) throws IOException {

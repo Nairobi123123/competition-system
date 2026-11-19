@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
@@ -35,18 +37,18 @@ public class StatsService {
         List<CompTeam> collegeTeams = teamMapper.selectList(
                 new LambdaQueryWrapper<CompTeam>().eq(CompTeam::getCollegeId, collegeId));
         long pending = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
-                .eq(CompTeam::getCollegeId, collegeId).eq(CompTeam::getStatus, "PENDING_COLLEGE"));
+                .eq(CompTeam::getCollegeId, collegeId).eq(CompTeam::getStatus, PENDING_COLLEGE));
         List<Long> teamIds = collegeTeams.stream().map(CompTeam::getId).collect(Collectors.toList());
         long awards = teamIds.isEmpty() ? 0 : awardMapper.selectCount(new LambdaQueryWrapper<CompAward>()
-                .in(CompAward::getTeamId, teamIds).eq(CompAward::getStatus, "APPROVED"));
+                .in(CompAward::getTeamId, teamIds).eq(CompAward::getStatus, APPROVED));
         long pendingAward = teamIds.isEmpty() ? 0 : awardMapper.selectCount(
                 new LambdaQueryWrapper<CompAward>()
                         .in(CompAward::getTeamId, teamIds)
-                        .eq(CompAward::getStatus, "PENDING_COLLEGE"));
+                        .eq(CompAward::getStatus, PENDING_COLLEGE));
         long pendingFund = teamIds.isEmpty() ? 0 : fundMapper.selectCount(
                 new LambdaQueryWrapper<CompFundApp>()
                         .in(CompFundApp::getTeamId, teamIds)
-                        .eq(CompFundApp::getStatus, "PENDING_COLLEGE"));
+                        .eq(CompFundApp::getStatus, PENDING_COLLEGE));
         List<Long> studentIds = userMapper.selectList(new LambdaQueryWrapper<CompUser>()
                         .eq(CompUser::getUserType, "STUDENT")
                         .eq(CompUser::getCollegeId, collegeId))
@@ -54,12 +56,22 @@ public class StatsService {
         long pendingCredit = studentIds.isEmpty() ? 0 : creditMapper.selectCount(
                 new LambdaQueryWrapper<CompCreditApp>()
                         .in(CompCreditApp::getUserId, studentIds)
-                        .eq(CompCreditApp::getStatus, "PENDING_COLLEGE"));
+                        .eq(CompCreditApp::getStatus, PENDING_COLLEGE));
+        Set<Long> editionIds = collegeTeams.stream().map(CompTeam::getEditionId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, CompEdition> editions = editionIds.isEmpty() ? Map.of()
+                : editionMapper.selectBatchIds(editionIds).stream()
+                .collect(Collectors.toMap(CompEdition::getId, item -> item));
+        Set<Long> competitionIds = editions.values().stream().map(CompEdition::getCompetitionId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Competition> competitions = competitionIds.isEmpty() ? Map.of()
+                : competitionMapper.selectBatchIds(competitionIds).stream()
+                .collect(Collectors.toMap(Competition::getId, item -> item));
         Map<String, Long> distribution = new LinkedHashMap<>();
         for (CompTeam team : collegeTeams) {
-            CompEdition edition = editionMapper.selectById(team.getEditionId());
+            CompEdition edition = editions.get(team.getEditionId());
             if (edition == null) continue;
-            Competition competition = competitionMapper.selectById(edition.getCompetitionId());
+            Competition competition = competitions.get(edition.getCompetitionId());
             distribution.merge(competition == null ? "未知" : competition.getName(), 1L, Long::sum);
         }
         Map<String, Object> result = new HashMap<>();
@@ -75,60 +87,71 @@ public class StatsService {
 
     public Result<Map<String, Object>> schoolStats() {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看全校统计");
-        long totalTeams = teamMapper.selectCount(null);
+        List<CompTeam> allTeams = teamMapper.selectList(null);
+        long totalTeams = allTeams.size();
         List<CompTeam> approvedTeams = teamMapper.selectList(
-                new LambdaQueryWrapper<CompTeam>().eq(CompTeam::getStatus, "APPROVED"));
+                new LambdaQueryWrapper<CompTeam>().eq(CompTeam::getStatus, APPROVED));
+        List<Long> approvedTeamIds = approvedTeams.stream().map(CompTeam::getId).toList();
+        Map<Long, CompWork> works = approvedTeamIds.isEmpty() ? Map.of()
+                : workMapper.selectList(new LambdaQueryWrapper<CompWork>()
+                        .in(CompWork::getTeamId, approvedTeamIds))
+                .stream().collect(Collectors.toMap(CompWork::getTeamId, item -> item, (left, right) -> left));
+        List<CompReviewTask> reviewTasks = approvedTeamIds.isEmpty() ? List.of()
+                : reviewTaskMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
+                        .in(CompReviewTask::getTeamId, approvedTeamIds)
+                        .in(CompReviewTask::getStatus, PENDING, COMPLETED));
+        Map<Long, Long> assignedCounts = reviewTasks.stream()
+                .collect(Collectors.groupingBy(CompReviewTask::getTeamId, Collectors.counting()));
+        Map<Long, Long> completedCounts = reviewTasks.stream()
+                .filter(task -> COMPLETED.equals(task.getStatus()))
+                .collect(Collectors.groupingBy(CompReviewTask::getTeamId, Collectors.counting()));
+        Map<Long, Integer> requiredCounts = ruleVersionService.teamReviewExpertCounts(approvedTeams);
         long pendingSchool = 0;
         long pendingReviewAssignment = 0;
         long inReviewTeams = 0;
         long waitingWorkTeams = 0;
         for (CompTeam team : approvedTeams) {
-            CompWork work = workMapper.selectOne(new LambdaQueryWrapper<CompWork>()
-                    .eq(CompWork::getTeamId, team.getId()));
+            CompWork work = works.get(team.getId());
             boolean hasWork = work != null && work.getFilePath() != null
                     && !work.getFilePath().isBlank();
-            int required = ruleVersionService.teamRule(
-                    team.getEditionId(), team.getRuleVersionId()).reviewExpertCount();
-            long completed = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
-                    .eq(CompReviewTask::getTeamId, team.getId())
-                    .eq(CompReviewTask::getStatus, "COMPLETED"));
-            long assigned = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
-                    .eq(CompReviewTask::getTeamId, team.getId())
-                    .in(CompReviewTask::getStatus, "PENDING", "COMPLETED"));
+            int required = requiredCounts.getOrDefault(team.getId(), 1);
+            long completed = completedCounts.getOrDefault(team.getId(), 0L);
+            long assigned = assignedCounts.getOrDefault(team.getId(), 0L);
             if (!hasWork) waitingWorkTeams++;
             else if (assigned < required) pendingReviewAssignment++;
             else if (completed < required) inReviewTeams++;
             else pendingSchool++;
         }
         long recommendedTeams = teamMapper.selectCount(
-                new LambdaQueryWrapper<CompTeam>().eq(CompTeam::getStatus, "RECOMMENDED"));
+                new LambdaQueryWrapper<CompTeam>().eq(CompTeam::getStatus, RECOMMENDED));
         long approvedAwards = awardMapper.selectCount(
-                new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, "APPROVED"));
+                new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, APPROVED));
         long pendingAwardSchool = awardMapper.selectCount(
-                new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, "PENDING_SCHOOL"));
+                new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, PENDING_SCHOOL));
         long pendingCreditSchool = creditMapper.selectCount(
-                new LambdaQueryWrapper<CompCreditApp>().eq(CompCreditApp::getStatus, "PENDING_SCHOOL"));
+                new LambdaQueryWrapper<CompCreditApp>().eq(CompCreditApp::getStatus, PENDING_SCHOOL));
         long pendingFundSchool = fundMapper.selectCount(
-                new LambdaQueryWrapper<CompFundApp>().eq(CompFundApp::getStatus, "PENDING_SCHOOL"));
+                new LambdaQueryWrapper<CompFundApp>().eq(CompFundApp::getStatus, PENDING_SCHOOL));
         long pendingFundPayment = fundMapper.selectCount(new LambdaQueryWrapper<CompFundApp>()
-                .eq(CompFundApp::getStatus, "APPROVED")
+                .eq(CompFundApp::getStatus, APPROVED)
                 .isNotNull(CompFundApp::getBankName)
                 .ne(CompFundApp::getBankName, "")
                 .isNotNull(CompFundApp::getBankAccount)
                 .ne(CompFundApp::getBankAccount, ""));
         long totalCredits = creditMapper.selectCount(null);
         BigDecimal approvedCredits = creditMapper.selectList(
-                        new LambdaQueryWrapper<CompCreditApp>().eq(CompCreditApp::getStatus, "APPROVED"))
+                        new LambdaQueryWrapper<CompCreditApp>().eq(CompCreditApp::getStatus, APPROVED))
                 .stream().map(CompCreditApp::getApprovedCredit)
                 .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
         Map<String, Long> collegeDistribution = new LinkedHashMap<>();
         for (CompCollege college : collegeMapper.selectList(null)) {
-            collegeDistribution.put(college.getName(), teamMapper.selectCount(
-                    new LambdaQueryWrapper<CompTeam>().eq(CompTeam::getCollegeId, college.getId())));
+            collegeDistribution.put(college.getName(), allTeams.stream()
+                    .filter(team -> Objects.equals(team.getCollegeId(), college.getId()))
+                    .count());
         }
         Map<String, Long> awardDistribution = new LinkedHashMap<>();
         for (CompAward award : awardMapper.selectList(
-                new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, "APPROVED"))) {
+                new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, APPROVED))) {
             awardDistribution.merge(award.getAwardLevel() == null ? "未分级" : award.getAwardLevel(), 1L, Long::sum);
         }
         Map<String, Object> result = new HashMap<>();

@@ -17,11 +17,6 @@ public class CompetitionController {
 
     private final CompetitionService competitionService;
 
-    @GetMapping("/list")
-    public Result<List<Competition>> list() {
-        return competitionService.list();
-    }
-
     @GetMapping("/open")
     public Result<List<Map<String, Object>>> open() {
         return competitionService.open();
@@ -37,11 +32,6 @@ public class CompetitionController {
         return competitionService.all();
     }
 
-    @GetMapping("/{id}")
-    public Result<Competition> detail(@PathVariable Long id) {
-        return competitionService.detail(id);
-    }
-
     @PostMapping
     public Result<Competition> create(@RequestBody Competition competition) {
         return competitionService.create(competition);
@@ -55,11 +45,6 @@ public class CompetitionController {
     @PostMapping("/{id}/publish")
     public Result<?> publish(@PathVariable Long id, @RequestParam String status) {
         return competitionService.publish(id, status);
-    }
-
-    @GetMapping("/{id}/editions")
-    public Result<List<CompEdition>> editions(@PathVariable Long id) {
-        return competitionService.editions(id);
     }
 
     @GetMapping("/editions-all")
@@ -85,6 +70,11 @@ public class CompetitionController {
     @PostMapping("/edition/{id}/rules")
     public Result<?> saveEditionRules(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         return competitionService.saveEditionRules(id, body);
+    }
+
+    @GetMapping("/filter-options")
+    public Result<List<Map<String, Object>>> filterOptions() {
+        return competitionService.filterOptions();
     }
     /**
      * 删除竞赛

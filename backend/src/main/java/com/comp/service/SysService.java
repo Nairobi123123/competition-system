@@ -34,7 +34,6 @@ public class SysService {
     private final CompAuditLogMapper logMapper;
     private final PasswordService passwordService;
     private final WorkflowService workflowService;
-    private final ConfigCatalogService catalogService;
 
     public Result<List<Map<String, Object>>> org() {
         if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以查看组织架构");
@@ -148,27 +147,6 @@ public class SysService {
         workflowService.record("重置账号密码", "USER", id,
                 "账号：" + existing.getUsername() + "；旧 JWT 已失效");
         return Result.ok(Map.of("temporaryPassword", temporaryPassword));
-    }
-
-    public Result<Map<String, Object>> dict() {
-        return catalogService.technicalCatalog();
-    }
-
-    public Result<List<Map<String, Object>>> logs() {
-        if (!UserContext.is("SYS_ADMIN")) return Result.fail("仅系统管理员可以查看操作日志");
-        List<CompAuditLog> logs = logMapper.selectList(
-                new LambdaQueryWrapper<CompAuditLog>().orderByDesc(CompAuditLog::getId).last("limit 100"));
-        return Result.ok(logs.stream().map(log -> {
-            Map<String, Object> row = new HashMap<>();
-            row.put("id", log.getId());
-            row.put("action", log.getAction());
-            row.put("bizType", log.getBizType());
-            row.put("detail", log.getDetail());
-            row.put("createTime", log.getCreateTime());
-            CompUser user = userMapper.selectById(log.getUserId());
-            row.put("userName", user == null ? "" : user.getRealName());
-            return row;
-        }).collect(Collectors.toList()));
     }
 
     public Result<PageResult<Map<String, Object>>> logsPage(int page, int size) {

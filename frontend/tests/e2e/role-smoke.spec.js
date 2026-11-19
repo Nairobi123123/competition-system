@@ -91,9 +91,12 @@ for (const account of roles) {
       await expect(page.getByText('国际级', { exact: true })).toHaveCount(0)
     }
     if (account.username === 'admin') {
+      await page.goto('/sys/roles')
+      await expect(page.locator('.content')).toContainText('教师只审批经费')
+      await expect(page.locator('.content')).not.toContainText('班级隔离')
       await page.goto('/sys/dict')
       await expect(page.getByRole('heading', { name: '竞赛类别管理' })).toBeVisible()
-      await expect(page.getByText('team_status', { exact: true })).toBeVisible()
+      await expect(page.getByText('TEAM', { exact: true }).first()).toBeVisible()
       await page.goto('/sys/flow')
       await expect(page.getByText('APPROVED', { exact: true }).first()).toBeVisible()
     }
@@ -178,6 +181,12 @@ test('系统管理员维护类别并在学校竞赛表单中同步', async ({ pa
   const dropdown = page.locator('.el-select-dropdown:visible')
   await expect(dropdown).toContainText('学科专业')
   await expect(dropdown).not.toContainText('艺术工坊类')
+  await page.keyboard.press('Escape')
+  await competitionDialog.locator('.el-form-item').filter({ hasText: '名称' })
+      .locator('input').fill('类别同步测试竞赛')
+  await competitionDialog.getByRole('button', { name: '保存并继续配置届次' }).click()
+  await expect(page).toHaveURL(/\/school\/editions\?competitionId=\d+&create=1$/)
+  await expect(page.locator('.el-dialog').filter({ hasText: '新建/编辑届次' })).toBeVisible()
 })
 
 function escapeRegex(value) {

@@ -25,4 +25,9 @@ public class ConfigController {
     public Result<Map<String, Object>> technicalCatalog() {
         return catalogService.technicalCatalog();
     }
+
+    @GetMapping("/status-catalog")
+    public Result<Map<String, Object>> statusCatalog() {
+        return catalogService.statusCatalog();
+    }
 }

@@ -1,6 +1,9 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.comp.common.BusinessPolicy;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
 import com.comp.dto.PageResult;
@@ -42,11 +45,11 @@ public class CreditService {
 
         CompAward award = awardMapper.selectById(awardId);
         if (award == null) return Result.fail("获奖记录不存在");
-        if (!"APPROVED".equals(award.getStatus())) return Result.fail("仅已核验获奖可以申请学分");
+        if (!APPROVED.equals(award.getStatus())) return Result.fail("仅已核验获奖可以申请学分");
         long member = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, award.getTeamId())
                 .eq(CompTeamMember::getUserId, UserContext.userId())
-                .eq(CompTeamMember::getStatus, "ACCEPTED"));
+                .eq(CompTeamMember::getStatus, ACCEPTED));
         if (member == 0) return Result.fail("你不属于该获奖队伍");
 
         CompCreditApp existing = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
@@ -54,7 +57,7 @@ public class CreditService {
                 .eq(CompCreditApp::getUserId, UserContext.userId())
                 .orderByDesc(CompCreditApp::getId)
                 .last("limit 1"));
-        if (existing != null && !"REJECTED".equals(existing.getStatus())) {
+        if (existing != null && !REJECTED.equals(existing.getStatus())) {
             return Result.fail("该获奖已发放或正在申请学分，请勿重复提交");
         }
 
@@ -62,7 +65,10 @@ public class CreditService {
                 .eq(CompCreditRule::getAwardLevel, award.getAwardLevel())
                 .last("limit 1"));
         if (rule == null || rule.getCreditValue() == null) return Result.fail("未配置该获奖等级对应的学分规则");
-        if (exceedsLimit(rule.getCreditValue())) return Result.fail("申请后将超过 15 学分认定上限");
+        if (exceedsLimit(rule.getCreditValue())) {
+            return Result.fail("申请后将超过 "
+                    + BusinessPolicy.CREDIT_LIMIT.stripTrailingZeros().toPlainString() + " 学分认定上限");
+        }
 
         CompCreditApp app = existing == null ? new CompCreditApp() : existing;
         app.setAwardId(awardId);
@@ -74,7 +80,7 @@ public class CreditService {
         app.setCertificatePath(null);
         app.setCertificateDate(null);
         app.setCreditApply(rule.getCreditValue());
-        app.setStatus("PENDING_COLLEGE");
+        app.setStatus(PENDING_COLLEGE);
         app.setStatusChangedAt(LocalDateTime.now());
         app.setApprovedCredit(null);
         app.setCollegeAuditBy(null);
@@ -121,7 +127,10 @@ public class CreditService {
                 .eq(CompCreditRule::getAwardLevel, awardLevel)
                 .last("limit 1"));
         if (rule == null || rule.getCreditValue() == null) return Result.fail("该获奖等级尚未配置学分规则");
-        if (exceedsLimit(rule.getCreditValue())) return Result.fail("申请后将超过 15 学分认定上限");
+        if (exceedsLimit(rule.getCreditValue())) {
+            return Result.fail("申请后将超过 "
+                    + BusinessPolicy.CREDIT_LIMIT.stripTrailingZeros().toPlainString() + " 学分认定上限");
+        }
 
         CompCreditApp existing = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
                 .eq(CompCreditApp::getUserId, UserContext.userId())
@@ -130,7 +139,7 @@ public class CreditService {
                 .eq(CompCreditApp::getCertificateDate, parsedDate)
                 .orderByDesc(CompCreditApp::getId)
                 .last("limit 1"));
-        if (existing != null && !"REJECTED".equals(existing.getStatus())) {
+        if (existing != null && !REJECTED.equals(existing.getStatus())) {
             return Result.fail("该竞赛和证书日期的申请已经提交");
         }
         CompCreditApp certificateOwner = creditMapper.selectOne(new LambdaQueryWrapper<CompCreditApp>()
@@ -150,7 +159,7 @@ public class CreditService {
         app.setCertificatePath(certificatePath);
         app.setCertificateDate(parsedDate);
         app.setCreditApply(rule.getCreditValue());
-        app.setStatus("PENDING_COLLEGE");
+        app.setStatus(PENDING_COLLEGE);
         app.setStatusChangedAt(LocalDateTime.now());
         app.setApprovedCredit(null);
         app.setCollegeAuditBy(null);
@@ -173,44 +182,13 @@ public class CreditService {
                 .orderByDesc(CompCreditApp::getId)));
     }
 
-    public Result<List<Map<String, Object>>> pendingCollege() {
-        if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核学分");
-
-        // 1. 获取当前登录的学院管理员信息
-        CompUser admin = userMapper.selectById(UserContext.userId());
-        if (admin == null || admin.getCollegeId() == null) {
-            return Result.fail("学院管理员未绑定学院");
-        }
-
-        // 2. 查出数据库中所有“待学院审核”的记录
-        List<CompCreditApp> list = creditMapper.selectList(new LambdaQueryWrapper<CompCreditApp>()
-                .eq(CompCreditApp::getStatus, "PENDING_COLLEGE")
-                .orderByDesc(CompCreditApp::getId));
-
-        // 3. 🔥 核心：过滤出属于当前管理员学院的学生申请
-        return Result.ok(withNames(list).stream()
-                .filter(row -> {
-                    // 第一步：拿到发起申请学生的ID
-                    Long studentId = (Long) row.get("userId");
-                    if (studentId == null) return false;
-
-                    // 第二步：查出这个学生属于哪个学院
-                    CompUser student = userMapper.selectById(studentId);
-                    if (student == null || student.getCollegeId() == null) return false;
-
-                    // 第三步：比对！如果学生学院 == 管理员学院，保留数据；否则过滤掉！
-                    return Objects.equals(student.getCollegeId(), admin.getCollegeId());
-                })
-                .collect(Collectors.toList()));
-    }
-
     public Result<PageResult<Map<String, Object>>> pendingCollegePage(int page, int size) {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核学分");
         CompUser admin = userMapper.selectById(UserContext.userId());
         if (admin == null || admin.getCollegeId() == null) return Result.fail("学院管理员未绑定学院");
         Page<CompCreditApp> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
         creditMapper.selectPage(paging, new LambdaQueryWrapper<CompCreditApp>()
-                .eq(CompCreditApp::getStatus, "PENDING_COLLEGE")
+                .eq(CompCreditApp::getStatus, PENDING_COLLEGE)
                 .inSql(CompCreditApp::getUserId,
                         "SELECT id FROM comp_user WHERE college_id = " + admin.getCollegeId())
                 .orderByDesc(CompCreditApp::getId));
@@ -222,7 +200,7 @@ public class CreditService {
         if (!UserContext.is("COLLEGE_ADMIN")) return Result.fail("仅学院管理员可以审核学分");
         CompCreditApp credit = creditMapper.selectByIdForUpdate(id);
         if (credit == null) return Result.fail("学分申请不存在");
-        if (!"PENDING_COLLEGE".equals(credit.getStatus())) return Result.fail("该申请当前不在学院审核环节");
+        if (!PENDING_COLLEGE.equals(credit.getStatus())) return Result.fail("该申请当前不在学院审核环节");
 
         CompUser student = userMapper.selectById(credit.getUserId());
         CompUser admin = userMapper.selectById(UserContext.userId());
@@ -234,7 +212,7 @@ public class CreditService {
         boolean pass = "true".equals(body.get("pass"));
         String note = stringValue(body.get("note"));
         if (!pass && note.isBlank()) return Result.fail("请填写学院驳回原因");
-        credit.setStatus(pass ? "PENDING_SCHOOL" : "REJECTED");
+        credit.setStatus(pass ? PENDING_SCHOOL : REJECTED);
         credit.setStatusChangedAt(LocalDateTime.now());
         credit.setCollegeAuditBy(UserContext.userId());
 
@@ -257,22 +235,11 @@ public class CreditService {
                 pass ? "学院审核通过" : "学院审核驳回");
         return Result.ok();
     }
-    public Result<List<Map<String, Object>>> pendingSchool() {
-        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以终审学分");
-
-        List<CompCreditApp> list = creditMapper.selectList(new LambdaQueryWrapper<CompCreditApp>()
-                .eq(CompCreditApp::getStatus, "PENDING_SCHOOL")
-                .orderByDesc(CompCreditApp::getId));
-
-        // 🔥 核心：必须调用 withNames(list) 来组装数据
-        return Result.ok(withNames(list));
-    }
-
     public Result<PageResult<Map<String, Object>>> pendingSchoolPage(int page, int size) {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以终审学分");
         Page<CompCreditApp> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
         creditMapper.selectPage(paging, new LambdaQueryWrapper<CompCreditApp>()
-                .eq(CompCreditApp::getStatus, "PENDING_SCHOOL")
+                .eq(CompCreditApp::getStatus, PENDING_SCHOOL)
                 .orderByDesc(CompCreditApp::getId));
         return Result.ok(PageResult.of(withNames(paging.getRecords()), paging));
     }
@@ -282,7 +249,7 @@ public class CreditService {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以终审学分");
         CompCreditApp credit = creditMapper.selectByIdForUpdate(id);
         if (credit == null) return Result.fail("学分申请不存在");
-        if (!"PENDING_SCHOOL".equals(credit.getStatus())) return Result.fail("该申请当前不在学校终审环节");
+        if (!PENDING_SCHOOL.equals(credit.getStatus())) return Result.fail("该申请当前不在学校终审环节");
 
         CompUser student = userMapper.selectByIdForUpdate(credit.getUserId());
         if (student == null) return Result.fail("申请学生不存在");
@@ -292,9 +259,10 @@ public class CreditService {
         if (!pass && note.isBlank()) return Result.fail("请填写学校驳回原因");
         if (pass && exceedsLimitForUser(
                 credit.getUserId(), credit.getCreditApply(), credit.getId())) {
-            return Result.fail("终审通过后将超过 15 学分认定上限");
+            return Result.fail("终审通过后将超过 "
+                    + BusinessPolicy.CREDIT_LIMIT.stripTrailingZeros().toPlainString() + " 学分认定上限");
         }
-        credit.setStatus(pass ? "APPROVED" : "REJECTED");
+        credit.setStatus(pass ? APPROVED : REJECTED);
         credit.setStatusChangedAt(LocalDateTime.now());
         credit.setSchoolAuditBy(UserContext.userId());
 
@@ -395,14 +363,14 @@ public class CreditService {
                         new LambdaQueryWrapper<CompCreditApp>()
                                 .eq(CompCreditApp::getUserId, userId)
                                 .in(CompCreditApp::getStatus,
-                                        "PENDING_COLLEGE", "PENDING_SCHOOL", "APPROVED")
+                                        PENDING_COLLEGE, PENDING_SCHOOL, APPROVED)
                                 .ne(excludeId != null, CompCreditApp::getId, excludeId))
                 .stream()
-                .map(item -> "APPROVED".equals(item.getStatus())
+                .map(item -> APPROVED.equals(item.getStatus())
                         && item.getApprovedCredit() != null
                         ? item.getApprovedCredit() : item.getCreditApply())
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return committedAndPending.add(additional).compareTo(new BigDecimal("15")) > 0;
+        return committedAndPending.add(additional).compareTo(BusinessPolicy.CREDIT_LIMIT) > 0;
     }
 }

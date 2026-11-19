@@ -30,11 +30,6 @@ public class FundController {
     }
 
     // 3. 教师获取待审批列表
-    @GetMapping("/pending-teacher")
-    public Result<List<Map<String, Object>>> pendingTeacher() {
-        return fundService.pendingTeacher();
-    }
-
     @GetMapping("/pending-teacher/page")
     public Result<PageResult<Map<String, Object>>> pendingTeacherPage(
             @RequestParam(defaultValue = "1") int page,
@@ -52,11 +47,6 @@ public class FundController {
     }
 
     // 5. 学院获取待审批列表
-    @GetMapping("/pending-college")
-    public Result<List<Map<String, Object>>> pendingCollege() {
-        return fundService.pendingCollege();
-    }
-
     @GetMapping("/pending-college/page")
     public Result<PageResult<Map<String, Object>>> pendingCollegePage(
             @RequestParam(defaultValue = "1") int page,
@@ -74,11 +64,6 @@ public class FundController {
     }
 
     // 7. 学校获取待终审列表
-    @GetMapping("/pending-school")
-    public Result<List<Map<String, Object>>> pendingSchool() {
-        return fundService.pendingSchool();
-    }
-
     @GetMapping("/pending-school/page")
     public Result<PageResult<Map<String, Object>>> pendingSchoolPage(
             @RequestParam(defaultValue = "1") int page,

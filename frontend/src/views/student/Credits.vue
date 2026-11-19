@@ -121,7 +121,7 @@
 import { ref, computed, onMounted } from 'vue'
 import api from '../../api'
 import { ElMessage } from 'element-plus'
-import { auditStatus, fmtTime } from '../../utils/ui'
+import { creditStatus, fmtTime } from '../../utils/ui'
 
 const rules = ref([])
 const apps = ref([])
@@ -151,7 +151,7 @@ onMounted(load)
 
 async function load() {
   const [ruleResult, appResult, awardResult] = await Promise.all([
-    api.get('/credit/rules'),
+    api.get('/student/credit-rules'),
     api.get('/credit/my'),
     api.get('/student/my-awards')
   ])
@@ -190,13 +190,13 @@ async function submitExternalApply() {
 }
 
 async function applyAwardCredit(award) {
-  await api.post('/student/apply-credit', { awardId: award.id })
+  await api.post('/credit/apply', { awardId: award.id })
   ElMessage.success('学分申请已提交，等待学院审核')
   load()
 }
 
 function statusInfo(status) {
-  return auditStatus(status)
+  return creditStatus(status)
 }
 
 // 🔥 新增：解析后端传回来的冗长字符串，只提取关键信息展示

@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.UserContext;
 import com.comp.entity.CompAward;
@@ -71,7 +73,7 @@ public class FileAccessService {
         if (version != null) {
             CompTeam team = teamMapper.selectById(version.getTeamId());
             if (!teamAccessService.canAccessWork(team)) return false;
-            return !UserContext.is("EXPERT") || "CURRENT".equals(version.getStatus());
+            return !UserContext.is("EXPERT") || CURRENT.equals(version.getStatus());
         }
 
         CompAward award = awardMapper.selectOne(new LambdaQueryWrapper<CompAward>()

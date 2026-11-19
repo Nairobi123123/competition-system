@@ -72,7 +72,7 @@ try {
         -RedirectStandardOutput $backendOut -RedirectStandardError $backendErr `
         -WindowStyle Hidden -PassThru
 
-    Wait-Http "http://127.0.0.1:$backendPort/api/competition/list"
+    Wait-Http "http://127.0.0.1:$backendPort/api/auth/me"
 
     $env:VITE_BACKEND_TARGET = "http://127.0.0.1:$backendPort"
     $env:UI_BASE_URL = "http://127.0.0.1:$frontendPort"

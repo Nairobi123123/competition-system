@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.Result;
 import com.comp.common.UserContext;
@@ -94,13 +96,13 @@ public class TeamService {
         team.setCollegeId(student.getCollegeId());
         team.setTeacherId(teacherId);
         team.setTeacherConfirm(0);
-        team.setStatus("PENDING_MEMBER");
+        team.setStatus(PENDING_MEMBER);
         team.setStatusChangedAt(LocalDateTime.now());
         teamMapper.insert(team);
-        insertMember(team, userId, "LEADER", "ACCEPTED", 1);
+        insertMember(team, userId, "LEADER", ACCEPTED, 1);
         int memberRank = 2;
         for (Long memberId : memberIds) {
-            insertMember(team, memberId, "MEMBER", "PENDING", memberRank++);
+            insertMember(team, memberId, "MEMBER", PENDING, memberRank++);
             workflowService.notify(memberId, "新的组队邀请",
                     "队伍“" + teamName + "”邀请你加入，请及时处理", "REG", team.getId());
         }
@@ -114,10 +116,10 @@ public class TeamService {
         List<CompTeamMember> myRows = memberMapper.selectList(
                 new LambdaQueryWrapper<CompTeamMember>()
                         .eq(CompTeamMember::getUserId, UserContext.userId())
-                        .eq(CompTeamMember::getStatus, "ACCEPTED"));
+                        .eq(CompTeamMember::getStatus, ACCEPTED));
         List<Map<String, Object>> result = myRows.stream().map(member -> {
             CompTeam team = teamMapper.selectById(member.getTeamId());
-            if (team == null || "CANCELED".equals(team.getStatus())) return null;
+            if (team == null || CANCELED.equals(team.getStatus())) return null;
             Map<String, Object> row = new HashMap<>();
             row.put("team", team);
             row.put("roleInTeam", member.getRoleInTeam());
@@ -125,11 +127,11 @@ public class TeamService {
             row.put("memberCount", memberMapper.selectCount(
                     new LambdaQueryWrapper<CompTeamMember>()
                             .eq(CompTeamMember::getTeamId, team.getId())
-                            .eq(CompTeamMember::getStatus, "ACCEPTED")));
+                            .eq(CompTeamMember::getStatus, ACCEPTED)));
             row.put("pendingInviteCount", memberMapper.selectCount(
                     new LambdaQueryWrapper<CompTeamMember>()
                             .eq(CompTeamMember::getTeamId, team.getId())
-                            .eq(CompTeamMember::getStatus, "PENDING")));
+                            .eq(CompTeamMember::getStatus, PENDING)));
             if (team.getTeacherId() != null) {
                 CompUser teacher = userMapper.selectById(team.getTeacherId());
                 row.put("teacherName", teacher == null ? "" : teacher.getRealName());
@@ -144,7 +146,7 @@ public class TeamService {
             ReviewState reviewState = reviewState(team);
             row.put("hasReview", reviewState.assigned() > 0);
             row.put("reviewStatus", reviewState.assigned() == 0 ? null
-                    : reviewState.complete() ? "COMPLETED" : "PENDING");
+                    : reviewState.complete() ? COMPLETED : PENDING);
             row.put("reviewAssigned", reviewState.assigned());
             row.put("reviewCompleted", reviewState.complete());
             row.put("requiredReviewCount", reviewState.required());
@@ -160,13 +162,13 @@ public class TeamService {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以查看组队邀请");
         List<CompTeamMember> rows = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getUserId, UserContext.userId())
-                .eq(CompTeamMember::getStatus, "PENDING")
+                .eq(CompTeamMember::getStatus, PENDING)
                 .orderByDesc(CompTeamMember::getInviteTime));
         List<Map<String, Object>> result = new ArrayList<>();
         for (CompTeamMember member : rows) {
             CompTeam team = teamMapper.selectById(member.getTeamId());
-            if (team == null || "CANCELED".equals(team.getStatus())
-                    || "REJECTED".equals(team.getStatus())) continue;
+            if (team == null || CANCELED.equals(team.getStatus())
+                    || REJECTED.equals(team.getStatus())) continue;
             CompEdition edition = editionMapper.selectById(team.getEditionId());
             Competition competition = edition == null ? null
                     : competitionMapper.selectById(edition.getCompetitionId());
@@ -188,13 +190,13 @@ public class TeamService {
     public Result<?> respondInvitation(Long teamId, boolean accept, String reason) {
         if (!UserContext.is("STUDENT")) return Result.fail("仅学生可以处理组队邀请");
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
-        if (team == null || Set.of("CANCELED", "REJECTED").contains(team.getStatus())) {
+        if (team == null || Set.of(CANCELED, REJECTED).contains(team.getStatus())) {
             return Result.fail("该队伍当前不能继续组队");
         }
         CompTeamMember member = memberMapper.selectOne(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
                 .eq(CompTeamMember::getUserId, UserContext.userId())
-                .eq(CompTeamMember::getStatus, "PENDING")
+                .eq(CompTeamMember::getStatus, PENDING)
                 .last("limit 1"));
         if (member == null) return Result.fail("组队邀请不存在或已处理");
 
@@ -210,10 +212,10 @@ public class TeamService {
             if (eligibility != null) return Result.fail(eligibility);
             CompTeam registered = existingRegistration(UserContext.userId(), team.getEditionId(), teamId);
             if (registered != null) return Result.fail("你已在该届次的其他队伍中，不能重复加入");
-            member.setStatus("ACCEPTED");
+            member.setStatus(ACCEPTED);
             member.setJoinTime(now);
         } else {
-            member.setStatus("REJECTED");
+            member.setStatus(REJECTED);
         }
         memberMapper.updateById(member);
         compactMemberRanks(teamId);
@@ -290,9 +292,9 @@ public class TeamService {
         CompTeamMember existing = findMember(teamId, userId);
         int rank = nextMemberRank(teamId);
         if (existing == null) {
-            insertMember(team, userId, "MEMBER", "PENDING", rank);
-        } else if (Set.of("REJECTED", "REMOVED", "CANCELED").contains(existing.getStatus())) {
-            existing.setStatus("PENDING");
+            insertMember(team, userId, "MEMBER", PENDING, rank);
+        } else if (Set.of(REJECTED, REMOVED, CANCELED).contains(existing.getStatus())) {
+            existing.setStatus(PENDING);
             existing.setInviteBy(UserContext.userId());
             existing.setInviteTime(LocalDateTime.now());
             existing.setRespondTime(null);
@@ -317,10 +319,10 @@ public class TeamService {
         if (!editableTeamStatus(team.getStatus())) return Result.fail("当前审核阶段不能修改队员");
         if (Objects.equals(team.getLeaderId(), userId)) return Result.fail("不能移除队长");
         CompTeamMember member = findMember(teamId, userId);
-        if (member == null || !Set.of("PENDING", "ACCEPTED").contains(member.getStatus())) {
+        if (member == null || !Set.of(PENDING, ACCEPTED).contains(member.getStatus())) {
             return Result.fail("该成员不在有效队伍名单中");
         }
-        member.setStatus("REMOVED");
+        member.setStatus(REMOVED);
         member.setRespondTime(LocalDateTime.now());
         memberMapper.updateById(member);
         compactMemberRanks(teamId);
@@ -337,7 +339,7 @@ public class TeamService {
         String permissionError = leaderPermission(team);
         if (permissionError != null) return Result.fail(permissionError);
         if (!editableTeamStatus(team.getStatus())) return Result.fail("当前审核阶段不能修改报名");
-        boolean wasRejected = "REJECTED".equals(team.getStatus());
+        boolean wasRejected = REJECTED.equals(team.getStatus());
         if (wasRejected && hasDownstreamBusiness(teamId)) {
             return Result.fail("该报名已产生作品、评审、获奖或经费数据，不能再通过报名重提修改成员");
         }
@@ -374,11 +376,11 @@ public class TeamService {
 
         List<CompTeamMember> current = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
-                .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
+                .in(CompTeamMember::getStatus, PENDING, ACCEPTED));
         for (CompTeamMember member : current) {
             if (Objects.equals(member.getUserId(), team.getLeaderId())) continue;
             if (!desiredIds.contains(member.getUserId())) {
-                member.setStatus("REMOVED");
+                member.setStatus(REMOVED);
                 member.setRespondTime(LocalDateTime.now());
                 memberMapper.updateById(member);
             }
@@ -388,12 +390,12 @@ public class TeamService {
         for (Long userId : desiredIds) {
             CompTeamMember member = findMember(teamId, userId);
             if (member == null) {
-                insertMember(team, userId, "MEMBER", "PENDING", rank);
+                insertMember(team, userId, "MEMBER", PENDING, rank);
                 workflowService.notify(userId, "新的组队邀请",
                         "队伍“" + teamName + "”邀请你加入，请及时处理", "REG", teamId);
             } else {
-                if (!Set.of("PENDING", "ACCEPTED").contains(member.getStatus())) {
-                    member.setStatus("PENDING");
+                if (!Set.of(PENDING, ACCEPTED).contains(member.getStatus())) {
+                    member.setStatus(PENDING);
                     member.setInviteBy(UserContext.userId());
                     member.setInviteTime(LocalDateTime.now());
                     member.setRespondTime(null);
@@ -433,7 +435,7 @@ public class TeamService {
         LinkedHashSet<Long> orderedIds = numberList(body.get("userIds"));
         List<CompTeamMember> accepted = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
-                .eq(CompTeamMember::getStatus, "ACCEPTED"));
+                .eq(CompTeamMember::getStatus, ACCEPTED));
         Set<Long> acceptedIds = accepted.stream().map(CompTeamMember::getUserId).collect(Collectors.toSet());
         if (orderedIds.size() != acceptedIds.size()) {
             return Result.fail("成员排名数据不完整");
@@ -458,20 +460,20 @@ public class TeamService {
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         String permissionError = leaderPermission(team);
         if (permissionError != null) return Result.fail(permissionError);
-        if (!Set.of("PENDING_MEMBER", "PENDING_TEACHER", "PENDING_COLLEGE", "REJECTED")
+        if (!Set.of(PENDING_MEMBER, PENDING_TEACHER, PENDING_COLLEGE, REJECTED)
                 .contains(team.getStatus())) {
             return Result.fail("当前阶段不能自行退赛");
         }
-        team.setStatus("CANCELED");
+        team.setStatus(CANCELED);
         team.setStatusChangedAt(LocalDateTime.now());
         team.setRejectReason(null);
         teamMapper.updateById(team);
 
         List<CompTeamMember> members = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
-                .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
+                .in(CompTeamMember::getStatus, PENDING, ACCEPTED));
         for (CompTeamMember member : members) {
-            member.setStatus("CANCELED");
+            member.setStatus(CANCELED);
             member.setRespondTime(LocalDateTime.now());
             memberMapper.updateById(member);
         }
@@ -487,7 +489,7 @@ public class TeamService {
         if (!UserContext.is("TEACHER")) return Result.fail("仅指导教师可以查看待确认队伍");
         List<CompTeam> teams = teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getTeacherId, UserContext.userId())
-                .eq(CompTeam::getStatus, "PENDING_TEACHER")
+                .eq(CompTeam::getStatus, PENDING_TEACHER)
                 .orderByDesc(CompTeam::getId));
         return Result.ok(teamWithNames(teams));
     }
@@ -498,15 +500,15 @@ public class TeamService {
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         if (!Objects.equals(team.getTeacherId(), UserContext.userId())) return Result.fail("你不是该队伍的指导教师");
-        if (!"PENDING_TEACHER".equals(team.getStatus())) return Result.fail("该队伍当前不能重复确认");
+        if (!PENDING_TEACHER.equals(team.getStatus())) return Result.fail("该队伍当前不能重复确认");
         CompEdition edition = editionMapper.selectById(team.getEditionId());
         if (edition == null) return Result.fail("竞赛届次不存在");
         long pending = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
-                .eq(CompTeamMember::getStatus, "PENDING"));
+                .eq(CompTeamMember::getStatus, PENDING));
         long accepted = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
-                .eq(CompTeamMember::getStatus, "ACCEPTED"));
+                .eq(CompTeamMember::getStatus, ACCEPTED));
         RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
                 team.getEditionId(), team.getRuleVersionId());
         int minSize = normalizedMinSize(edition, rule);
@@ -516,7 +518,7 @@ public class TeamService {
         String reason = stringValue(body.get("reason"));
         if (!agree && reason.isBlank()) return Result.fail("请填写拒绝指导的原因");
         team.setTeacherConfirm(agree ? 1 : 0);
-        team.setStatus(agree ? "PENDING_COLLEGE" : "REJECTED");
+        team.setStatus(agree ? PENDING_COLLEGE : REJECTED);
         team.setStatusChangedAt(LocalDateTime.now());
         if (!agree) team.setRejectReason("指导教师拒绝：" + reason);
         teamMapper.updateById(team);
@@ -538,7 +540,7 @@ public class TeamService {
         if (admin == null || admin.getCollegeId() == null) return Result.fail("学院管理员未绑定学院");
         return Result.ok(teamWithNames(teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getCollegeId, admin.getCollegeId())
-                .eq(CompTeam::getStatus, "PENDING_COLLEGE")
+                .eq(CompTeam::getStatus, PENDING_COLLEGE)
                 .orderByDesc(CompTeam::getId))));
     }
 
@@ -549,7 +551,7 @@ public class TeamService {
         Page<CompTeam> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
         teamMapper.selectPage(paging, new LambdaQueryWrapper<CompTeam>()
                 .eq(CompTeam::getCollegeId, admin.getCollegeId())
-                .eq(CompTeam::getStatus, "PENDING_COLLEGE")
+                .eq(CompTeam::getStatus, PENDING_COLLEGE)
                 .orderByDesc(CompTeam::getId));
         return Result.ok(PageResult.of(teamWithNames(paging.getRecords()), paging));
     }
@@ -568,7 +570,7 @@ public class TeamService {
             long used = teamMapper.selectCount(new LambdaQueryWrapper<CompTeam>()
                     .eq(CompTeam::getEditionId, edition.getId())
                     .eq(CompTeam::getCollegeId, admin.getCollegeId())
-                    .in(CompTeam::getStatus, "APPROVED", "RECOMMENDED"));
+                    .in(CompTeam::getStatus, APPROVED, RECOMMENDED));
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("editionId", edition.getId());
             row.put("editionName", edition.getEditionName());
@@ -585,7 +587,7 @@ public class TeamService {
         if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以查看推荐审核");
         List<Map<String, Object>> rows = teamWithNames(teamMapper.selectList(
                 new LambdaQueryWrapper<CompTeam>()
-                        .eq(CompTeam::getStatus, "APPROVED")
+                        .eq(CompTeam::getStatus, APPROVED)
                         .orderByDesc(CompTeam::getId)));
         for (Map<String, Object> row : rows) {
             Long teamId = (Long) row.get("id");
@@ -612,7 +614,7 @@ public class TeamService {
         CompTeam team = teamMapper.selectByIdForUpdate(teamId);
         if (team == null) return Result.fail("队伍不存在");
         boolean pass = "true".equals(body.get("ok"));
-        if (pass && !"APPROVED".equals(team.getStatus())) {
+        if (pass && !APPROVED.equals(team.getStatus())) {
             return Result.fail("仅学院已通过且尚未推荐的队伍可以推荐");
         }
         if (pass) {
@@ -620,7 +622,7 @@ public class TeamService {
             String reviewError = reviewGateError(reviewState);
             if (reviewError != null) return Result.fail(reviewError);
         }
-        if (!pass && !Set.of("APPROVED", "RECOMMENDED").contains(team.getStatus())) {
+        if (!pass && !Set.of(APPROVED, RECOMMENDED).contains(team.getStatus())) {
             return Result.fail("当前队伍不能由学校退回");
         }
         String reason = stringValue(body.get("reason"));
@@ -628,7 +630,7 @@ public class TeamService {
         if (!pass && hasDownstreamBusiness(teamId)) {
             return Result.fail("该队伍已产生作品、评审、获奖或经费数据，请通过正式撤销流程处理");
         }
-        team.setStatus(pass ? "RECOMMENDED" : "REJECTED");
+        team.setStatus(pass ? RECOMMENDED : REJECTED);
         team.setStatusChangedAt(LocalDateTime.now());
         if (!pass) team.setRejectReason("校级审核不通过：" + reason);
         teamMapper.updateById(team);
@@ -653,7 +655,7 @@ public class TeamService {
         if (admin == null || !Objects.equals(admin.getCollegeId(), team.getCollegeId())) {
             return Result.fail("只能审核本学院队伍");
         }
-        if (!"PENDING_COLLEGE".equals(team.getStatus())) return Result.fail("该队伍当前不在学院审核环节");
+        if (!PENDING_COLLEGE.equals(team.getStatus())) return Result.fail("该队伍当前不在学院审核环节");
         boolean pass = "true".equals(body.get("pass"));
         String reason = stringValue(body.get("reason"));
         if (!pass && reason.isBlank()) return Result.fail("请填写学院退回原因");
@@ -661,7 +663,7 @@ public class TeamService {
             String quotaError = enforceCollegeQuota(team);
             if (quotaError != null) return Result.fail(quotaError);
         }
-        team.setStatus(pass ? "APPROVED" : "REJECTED");
+        team.setStatus(pass ? APPROVED : REJECTED);
         team.setStatusChangedAt(LocalDateTime.now());
         if (!pass) team.setRejectReason("学院审核不通过：" + reason);
         teamMapper.updateById(team);
@@ -680,7 +682,7 @@ public class TeamService {
         List<CompTeamMember> members = memberMapper.selectList(
                 new LambdaQueryWrapper<CompTeamMember>()
                         .eq(CompTeamMember::getTeamId, teamId)
-                        .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED")
+                        .in(CompTeamMember::getStatus, PENDING, ACCEPTED)
                         .orderByAsc(CompTeamMember::getMemberRank)
                         .orderByAsc(CompTeamMember::getId));
         List<Map<String, Object>> memberDetail = members.stream().map(member -> {
@@ -709,7 +711,7 @@ public class TeamService {
                     Map.of("realName", teacher.getRealName(), "username", teacher.getUsername()));
         }
         boolean fullView = !UserContext.is("STUDENT")
-                || (viewer != null && "ACCEPTED".equals(viewer.getStatus()));
+                || (viewer != null && ACCEPTED.equals(viewer.getStatus()));
         data.put("work", fullView ? workMapper.selectOne(
                 new LambdaQueryWrapper<CompWork>().eq(CompWork::getTeamId, teamId)) : null);
         ReviewState reviewState = fullView ? reviewState(team) : ReviewState.empty();
@@ -727,7 +729,7 @@ public class TeamService {
                 reviewInfo.put("comment", review.getComment());
                 reviewInfo.put("submitTime", review.getSubmitTime());
             } else {
-                reviewInfo.put("status", reviewState.complete() ? "COMPLETED" : "PENDING");
+                reviewInfo.put("status", reviewState.complete() ? COMPLETED : PENDING);
                 reviewInfo.put("score", reviewState.complete()
                         ? averageCompletedScore(teamId) : null);
             }
@@ -741,7 +743,7 @@ public class TeamService {
     private CompReviewTask latestReview(Long teamId) {
         return reviewTaskMapper.selectOne(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getTeamId, teamId)
-                .ne(CompReviewTask::getStatus, "VOIDED")
+                .ne(CompReviewTask::getStatus, VOIDED)
                 .orderByDesc(CompReviewTask::getId)
                 .last("limit 1"));
     }
@@ -751,7 +753,7 @@ public class TeamService {
         return reviewTaskMapper.selectOne(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getTeamId, teamId)
                 .eq(CompReviewTask::getExpertId, UserContext.userId())
-                .ne(CompReviewTask::getStatus, "VOIDED")
+                .ne(CompReviewTask::getStatus, VOIDED)
                 .orderByDesc(CompReviewTask::getId)
                 .last("limit 1"));
     }
@@ -760,7 +762,7 @@ public class TeamService {
         List<CompReviewTask> completed = reviewTaskMapper.selectList(
                 new LambdaQueryWrapper<CompReviewTask>()
                         .eq(CompReviewTask::getTeamId, teamId)
-                        .eq(CompReviewTask::getStatus, "COMPLETED"));
+                        .eq(CompReviewTask::getStatus, COMPLETED));
         List<BigDecimal> scores = completed.stream().map(CompReviewTask::getScore)
                 .filter(Objects::nonNull).toList();
         if (scores.isEmpty()) return null;
@@ -824,12 +826,12 @@ public class TeamService {
         List<CompTeamMember> memberships = memberMapper.selectList(
                 new LambdaQueryWrapper<CompTeamMember>()
                         .eq(CompTeamMember::getUserId, userId)
-                        .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
+                        .in(CompTeamMember::getStatus, PENDING, ACCEPTED));
         Set<Long> editions = new HashSet<>();
         for (CompTeamMember membership : memberships) {
             if (Objects.equals(membership.getTeamId(), excludeTeamId)) continue;
             CompTeam team = teamMapper.selectById(membership.getTeamId());
-            if (team != null && !Set.of("CANCELED", "REJECTED").contains(team.getStatus())) {
+            if (team != null && !Set.of(CANCELED, REJECTED).contains(team.getStatus())) {
                 editions.add(team.getEditionId());
             }
         }
@@ -868,13 +870,13 @@ public class TeamService {
         List<CompTeamMember> rows = memberMapper.selectList(
                 new LambdaQueryWrapper<CompTeamMember>()
                         .eq(CompTeamMember::getUserId, userId)
-                        .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED")
+                        .in(CompTeamMember::getStatus, PENDING, ACCEPTED)
                         .eq(CompTeamMember::getEditionId, editionId));
         for (CompTeamMember row : rows) {
             if (Objects.equals(row.getTeamId(), excludeTeamId)) continue;
             CompTeam team = teamMapper.selectById(row.getTeamId());
             if (team != null && Objects.equals(team.getEditionId(), editionId)
-                    && !"CANCELED".equals(team.getStatus()) && !"REJECTED".equals(team.getStatus())) {
+                    && !CANCELED.equals(team.getStatus()) && !REJECTED.equals(team.getStatus())) {
                 return team;
             }
         }
@@ -882,7 +884,7 @@ public class TeamService {
     }
 
     private boolean registrationOpen(CompEdition edition) {
-        if (!"REGISTERING".equals(edition.getStatus())) return false;
+        if (!REGISTERING.equals(edition.getStatus())) return false;
         LocalDateTime now = LocalDateTime.now();
         if (edition.getRegisterStart() != null && now.isBefore(edition.getRegisterStart())) return false;
         return edition.getRegisterEnd() == null || !now.isAfter(edition.getRegisterEnd());
@@ -899,7 +901,7 @@ public class TeamService {
         member.setMemberRank((long) rank);
         member.setCreditRatio(java.math.BigDecimal.ONE);
         member.setInviteTime(LocalDateTime.now());
-        if ("ACCEPTED".equals(status)) {
+        if (ACCEPTED.equals(status)) {
             member.setRespondTime(LocalDateTime.now());
             member.setJoinTime(LocalDateTime.now());
         }
@@ -910,7 +912,7 @@ public class TeamService {
         List<CompTeamMember> members = memberMapper.selectList(
                 new LambdaQueryWrapper<CompTeamMember>()
                         .eq(CompTeamMember::getTeamId, team.getId())
-                        .eq(CompTeamMember::getStatus, "ACCEPTED"));
+                        .eq(CompTeamMember::getStatus, ACCEPTED));
         for (CompTeamMember member : members) {
             workflowService.notify(member.getUserId(), title, content, type, team.getId());
         }
@@ -922,20 +924,20 @@ public class TeamService {
         String previous = team.getStatus();
         long pending = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, team.getId())
-                .eq(CompTeamMember::getStatus, "PENDING"));
+                .eq(CompTeamMember::getStatus, PENDING));
         long accepted = memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, team.getId())
-                .eq(CompTeamMember::getStatus, "ACCEPTED"));
+                .eq(CompTeamMember::getStatus, ACCEPTED));
         RuleVersionService.RuleSnapshot rule = ruleVersionService.teamRule(
                 team.getEditionId(), team.getRuleVersionId());
         int minSize = normalizedMinSize(edition, rule);
         int maxSize = normalizedMaxSize(edition, rule);
         boolean ready = pending == 0 && accepted >= minSize && accepted <= maxSize;
         team.setTeacherConfirm(0);
-        team.setStatus(ready ? "PENDING_TEACHER" : "PENDING_MEMBER");
+        team.setStatus(ready ? PENDING_TEACHER : PENDING_MEMBER);
         team.setStatusChangedAt(LocalDateTime.now());
         teamMapper.updateById(team);
-        if (ready && notifyWhenReady && !"PENDING_TEACHER".equals(previous) && team.getTeacherId() != null) {
+        if (ready && notifyWhenReady && !PENDING_TEACHER.equals(previous) && team.getTeacherId() != null) {
             workflowService.notify(team.getTeacherId(), "新的指导邀请",
                     "队伍“" + team.getTeamName() + "”成员已确认，邀请您确认指导", "REG", team.getId());
         }
@@ -952,13 +954,13 @@ public class TeamService {
     private long activeMemberCount(Long teamId) {
         return memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
-                .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
+                .in(CompTeamMember::getStatus, PENDING, ACCEPTED));
     }
 
     private int nextMemberRank(Long teamId) {
         List<CompTeamMember> members = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
-                .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
+                .in(CompTeamMember::getStatus, PENDING, ACCEPTED));
         return members.stream().map(CompTeamMember::getMemberRank)
                 .filter(Objects::nonNull).mapToInt(Long::intValue).max().orElse(0) + 1;
     }
@@ -966,9 +968,9 @@ public class TeamService {
     private void compactMemberRanks(Long teamId) {
         List<CompTeamMember> members = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                 .eq(CompTeamMember::getTeamId, teamId)
-                .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED"));
+                .in(CompTeamMember::getStatus, PENDING, ACCEPTED));
         members.sort(Comparator
-                .comparingInt((CompTeamMember member) -> "ACCEPTED".equals(member.getStatus()) ? 0 : 1)
+                .comparingInt((CompTeamMember member) -> ACCEPTED.equals(member.getStatus()) ? 0 : 1)
                 .thenComparingLong(member -> member.getMemberRank() == null ? Long.MAX_VALUE : member.getMemberRank())
                 .thenComparingLong(CompTeamMember::getId));
         long rank = 1;
@@ -996,16 +998,16 @@ public class TeamService {
     }
 
     private boolean editableTeamStatus(String status) {
-        return Set.of("PENDING_MEMBER", "PENDING_TEACHER", "REJECTED").contains(status);
+        return Set.of(PENDING_MEMBER, PENDING_TEACHER, REJECTED).contains(status);
     }
 
     private void voidTeamReviews(Long teamId) {
         List<CompReviewTask> reviews = reviewTaskMapper.selectList(
                 new LambdaQueryWrapper<CompReviewTask>()
                         .eq(CompReviewTask::getTeamId, teamId)
-                        .ne(CompReviewTask::getStatus, "VOIDED"));
+                        .ne(CompReviewTask::getStatus, VOIDED));
         for (CompReviewTask review : reviews) {
-            review.setStatus("VOIDED");
+            review.setStatus(VOIDED);
             reviewTaskMapper.updateById(review);
         }
     }
@@ -1016,7 +1018,7 @@ public class TeamService {
         if (works > 0) return true;
         long reviews = reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
                 .eq(CompReviewTask::getTeamId, teamId)
-                .ne(CompReviewTask::getStatus, "VOIDED"));
+                .ne(CompReviewTask::getStatus, VOIDED));
         if (reviews > 0) return true;
         long awards = awardMapper.selectCount(new LambdaQueryWrapper<CompAward>()
                 .eq(CompAward::getTeamId, teamId));
@@ -1032,11 +1034,11 @@ public class TeamService {
         List<CompReviewTask> tasks = reviewTaskMapper.selectList(
                 new LambdaQueryWrapper<CompReviewTask>()
                         .eq(CompReviewTask::getTeamId, team.getId())
-                        .in(CompReviewTask::getStatus, "PENDING", "COMPLETED"));
+                        .in(CompReviewTask::getStatus, PENDING, COMPLETED));
         int required = ruleVersionService.teamRule(
                 team.getEditionId(), team.getRuleVersionId()).reviewExpertCount();
         int completed = (int) tasks.stream()
-                .filter(task -> "COMPLETED".equals(task.getStatus()))
+                .filter(task -> COMPLETED.equals(task.getStatus()))
                 .count();
         return new ReviewState(hasWork, tasks.size(), completed, required,
                 hasWork && tasks.size() >= required && completed >= required);
@@ -1095,7 +1097,7 @@ public class TeamService {
         List<CompTeamMember> allMembers = memberMapper.selectList(
                 new LambdaQueryWrapper<CompTeamMember>()
                         .in(CompTeamMember::getTeamId, teamIds)
-                        .in(CompTeamMember::getStatus, "PENDING", "ACCEPTED")
+                        .in(CompTeamMember::getStatus, PENDING, ACCEPTED)
                         .orderByAsc(CompTeamMember::getMemberRank)
                         .orderByAsc(CompTeamMember::getId));
         Set<Long> memberUserIds = allMembers.stream().map(CompTeamMember::getUserId)

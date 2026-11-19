@@ -65,6 +65,8 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
 import { ElMessage } from 'element-plus'
+import { loadStatusCatalog } from '../utils/statusCatalog'
+import { roleProfiles } from '../config/roleCatalog'
 
 const route = useRoute()
 const router = useRouter()
@@ -76,7 +78,6 @@ const passwordForm = ref({ oldPassword: '', newPassword: '', confirmPassword: ''
 
 const roleMap = {
   STUDENT: {
-    name: '学生', sec: '学生端',
     menus: [
       { path: '/student/dashboard', label: '工作台', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
       { path: '/student/contests', label: '竞赛库', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/>' },
@@ -89,7 +90,6 @@ const roleMap = {
     ]
   },
   TEACHER: {
-    name: '指导教师', sec: '教师端',
     menus: [
       { path: '/teacher/dashboard', label: '工作台', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
       { path: '/teacher/pending', label: '待确认队伍', icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5"/>' },
@@ -101,7 +101,6 @@ const roleMap = {
     ]
   },
   COLLEGE_ADMIN: {
-    name: '学院管理员', sec: '学院管理',
     menus: [
       { path: '/college/dashboard', label: '工作台', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
       { path: '/college/register', label: '报名审核', icon: '<path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>' },
@@ -113,7 +112,6 @@ const roleMap = {
     ]
   },
   SCHOOL_ADMIN: {
-    name: '学校管理员', sec: '学校管理',
     menus: [
       { path: '/school/dashboard', label: '工作台', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
       { path: '/school/contests', label: '竞赛库维护', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/>' },
@@ -129,14 +127,12 @@ const roleMap = {
     ]
   },
   EXPERT: {
-    name: '评审专家', sec: '评审端',
     menus: [
       { path: '/expert/tasks', label: '评审任务', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
       { path: '/expert/messages', label: '消息通知', icon: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M10.3 21a2 2 0 003.4 0"/>', badge: unread },
     ]
   },
   SYS_ADMIN: {
-    name: '系统管理员', sec: '系统管理',
     menus: [
       { path: '/sys/dashboard', label: '工作台', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
       { path: '/sys/org', label: '组织架构与账号', icon: '<path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 10h.01M15 10h.01M12 13h.01"/>' },
@@ -148,13 +144,13 @@ const roleMap = {
   },
 }
 
-const roleName = computed(() => roleMap[user.userType]?.name || '用户')
-const roleSection = computed(() => roleMap[user.userType]?.sec || '竞赛管理')
+const roleName = computed(() => roleProfiles[user.userType]?.name || '用户')
+const roleSection = computed(() => roleProfiles[user.userType]?.section || '竞赛管理')
 const menus = computed(() => {
   const r = roleMap[user.userType]
   if (!r) return []
   return [
-    { sec: r.sec },
+    { sec: roleProfiles[user.userType]?.section || '竞赛管理' },
     ...r.menus.map(m => ({ ...m, badge: m.path.endsWith('/messages') && unread.value > 0 ? unread.value : m.badge })),
     { path: '/profile', label: '个人中心', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>' }
   ]
@@ -220,6 +216,7 @@ const fetchUnread = async () => {
 }
 
 onMounted(() => {
+  loadStatusCatalog()
   // 1. 页面加载时获取一次未读数
   fetchUnread()
 

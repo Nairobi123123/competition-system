@@ -19,11 +19,6 @@ public class AwardController {
 
     private final AwardService awardService;
 
-    @GetMapping("/candidates")
-    public Result<List<Map<String, Object>>> candidates() {
-        return awardService.candidates();
-    }
-
     @GetMapping("/scoreboard")
     public Result<List<Map<String, Object>>> scoreboard() {
         return awardService.scoreboard();
@@ -39,16 +34,6 @@ public class AwardController {
         return awardService.create(award);
     }
 
-    @GetMapping("/list")
-    public Result<?> list() {
-        return awardService.list();
-    }
-
-    @GetMapping("/pending-college")
-    public Result<List<Map<String, Object>>> pendingCollege() {
-        return awardService.pendingCollege();
-    }
-
     @GetMapping("/pending-college/page")
     public Result<PageResult<Map<String, Object>>> pendingCollegePage(
             @RequestParam(defaultValue = "1") int page,
@@ -59,11 +44,6 @@ public class AwardController {
     @PostMapping("/{id}/audit-college")
     public Result<?> auditCollege(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return awardService.auditCollege(id, body);
-    }
-
-    @GetMapping("/pending-school")
-    public Result<List<Map<String, Object>>> pendingSchool() {
-        return awardService.pendingSchool();
     }
 
     @GetMapping("/pending-school/page")

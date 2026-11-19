@@ -144,6 +144,7 @@ class MySQLCoreFlowIntegrationTest {
         assertSuccess(created);
         long teamId = created.path("data").path("team").path("id").asLong();
         assertEquals("PENDING_MEMBER", created.path("data").path("team").path("status").asText());
+        assertFalse(containsWorkTeam(getJson("/api/teacher/works", teacher), teamId));
 
         JsonNode teacherBefore = getJson("/api/team/pending-teacher", teacher);
         assertNoTeam(teacherBefore.path("data"), teamId);
@@ -155,6 +156,7 @@ class MySQLCoreFlowIntegrationTest {
 
         JsonNode teacherAfter = getJson("/api/team/pending-teacher", teacher);
         assertTrue(containsTeam(teacherAfter.path("data"), teamId));
+        assertFalse(containsWorkTeam(getJson("/api/teacher/works", teacher), teamId));
         assertSuccess(postJson("/api/team/" + teamId + "/confirm-teacher", teacher,
                 Map.of("agree", "false", "reason", "请修改题目")));
         assertSuccess(putJson("/api/team/" + teamId, student1, Map.of(
@@ -167,6 +169,7 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals("ACCEPTED", memberStatus(resubmitted.path("data").path("members"), 2));
         assertSuccess(postJson("/api/team/" + teamId + "/confirm-teacher", teacher,
                 Map.of("agree", "true")));
+        assertTrue(containsWorkTeam(getJson("/api/teacher/works", teacher), teamId));
         assertTrue(containsMessage(
                 getJson("/api/message/my/page?page=1&size=50", college).path("data").path("records"),
                 "报名待学院审核"));
@@ -313,7 +316,7 @@ class MySQLCoreFlowIntegrationTest {
         assertSuccess(postJson("/api/award/" + awardId + "/audit-school", school,
                 Map.of("pass", "true", "note", "学校复核")));
 
-        JsonNode credit = postJson("/api/student/apply-credit", student1, Map.of("awardId", awardId));
+        JsonNode credit = postJson("/api/credit/apply", student1, Map.of("awardId", awardId));
         assertSuccess(credit);
         long creditId = credit.path("data").path("id").asLong();
         assertTrue(containsMessage(
@@ -323,7 +326,7 @@ class MySQLCoreFlowIntegrationTest {
                 Map.of("pass", "true", "note", "学院通过")));
         assertSuccess(postJson("/api/credit/" + creditId + "/audit-school", school,
                 Map.of("pass", "true", "note", "学校通过")));
-        assertEquals(400, postJson("/api/student/apply-credit", student1,
+        assertEquals(400, postJson("/api/credit/apply", student1,
                 Map.of("awardId", awardId)).path("code").asInt());
 
         JsonNode externalCertificate = uploadWork("/api/award/certificate", student1,
@@ -700,6 +703,12 @@ class MySQLCoreFlowIntegrationTest {
 
         JsonNode businessCatalog = getJson("/api/config/business-catalog", school);
         assertSuccess(businessCatalog);
+        JsonNode statusCatalog = getJson("/api/config/status-catalog", student);
+        assertSuccess(statusCatalog);
+        assertEquals("待学院审核",
+                statusLabel(statusCatalog.path("data").path("statusGroups"), "CREDIT", "PENDING_COLLEGE"));
+        assertEquals("待学院核验",
+                statusLabel(statusCatalog.path("data").path("statusGroups"), "AWARD", "PENDING_COLLEGE"));
         assertEquals(403, getJson("/api/config/technical-catalog", school).path("code").asInt());
         assertEquals(403, postJson("/api/sys/competition-categories", school,
                 Map.of("name", "艺术实践", "sortOrder", 60)).path("code").asInt());
@@ -720,6 +729,8 @@ class MySQLCoreFlowIntegrationTest {
         ));
         assertSuccess(createdCompetition);
         long competitionId = createdCompetition.path("data").path("id").asLong();
+        assertEquals(404, getJson("/api/student/contest/" + competitionId, student)
+                .path("code").asInt());
 
         assertSuccess(putJson("/api/sys/competition-categories/" + categoryId, systemAdmin,
                 Map.of("name", "艺术实践类", "sortOrder", 60)));
@@ -890,6 +901,13 @@ class MySQLCoreFlowIntegrationTest {
         return false;
     }
 
+    private boolean containsWorkTeam(JsonNode response, long teamId) {
+        for (JsonNode team : response.path("data")) {
+            if (team.path("teamId").asLong() == teamId) return true;
+        }
+        return false;
+    }
+
     private boolean containsCategory(JsonNode categories, String name) {
         for (JsonNode category : categories) {
             if (name.equals(category.path("name").asText())) return true;
@@ -901,6 +919,18 @@ class MySQLCoreFlowIntegrationTest {
         for (JsonNode competition : competitions) {
             if (competition.path("id").asLong() == competitionId) {
                 return competition.path("category").asText();
+            }
+        }
+        return "";
+    }
+
+    private String statusLabel(JsonNode groups, String entity, String code) {
+        for (JsonNode group : groups) {
+            if (!entity.equals(group.path("code").asText())) continue;
+            for (JsonNode option : group.path("options")) {
+                if (code.equals(option.path("value").asText())) {
+                    return option.path("label").asText();
+                }
             }
         }
         return "";

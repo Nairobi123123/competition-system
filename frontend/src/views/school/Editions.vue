@@ -222,6 +222,7 @@ onMounted(async () => {
   editions.value = e.data || []
   notices.value = n.data || []
   noticeOptions.value = o.data || { colleges: [], majors: [], grades: [] }
+  if (route.query.create === '1') openEdition()
 })
 function compName(id) { return comps.value.find(c => c.id === id)?.name || '竞赛信息待补全' }
 const filteredEditions = computed(() => selectedCompetitionId.value == null
@@ -263,6 +264,10 @@ async function submitEdition() {
   ])
   editions.value = editionResult.data
   comps.value = competitionResult.data
+  router.replace({
+    path: '/school/editions',
+    query: selectedCompetitionId.value ? { competitionId: selectedCompetitionId.value } : {}
+  })
 }
 function publishNotice(e) { noticeForm.value = { title: e.editionName + ' 报名通知', content: '', editionId: e.id, targetCollegeIds: [], targetMajors: [], targetGrades: [] }; noticeDialog.value = true }
 function openNotice() { noticeForm.value = { title: '', content: '', editionId: null, targetCollegeIds: [], targetMajors: [], targetGrades: [] }; noticeDialog.value = true }

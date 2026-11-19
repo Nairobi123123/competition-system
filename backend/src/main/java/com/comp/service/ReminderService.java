@@ -1,6 +1,9 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.comp.common.BusinessPolicy;
 import com.comp.entity.CompAward;
 import com.comp.entity.CompCreditApp;
 import com.comp.entity.CompEdition;
@@ -47,8 +50,6 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 @Slf4j
 public class ReminderService {
-
-    private static final Set<Long> REMIND_DAYS = Set.of(1L, 3L, 7L);
 
     private final CompEditionMapper editionMapper;
     private final CompEditionScopeMapper scopeMapper;
@@ -115,9 +116,9 @@ public class ReminderService {
         int count = 0;
         LocalDate today = LocalDate.now();
         for (CompEdition edition : editionMapper.selectList(new LambdaQueryWrapper<CompEdition>()
-                .eq(CompEdition::getStatus, "REGISTERING"))) {
+                .eq(CompEdition::getStatus, REGISTERING))) {
             long days = daysUntil(edition.getRegisterEnd(), today);
-            if (!REMIND_DAYS.contains(days)) continue;
+            if (!BusinessPolicy.REGISTRATION_REMIND_DAYS.contains(days)) continue;
             for (CompUser student : eligibleStudents(edition)) {
                 count += notifyOnce("REG_DEADLINE", edition.getId(), student.getId(),
                         "竞赛报名即将截止",
@@ -132,12 +133,12 @@ public class ReminderService {
         int count = 0;
         LocalDate today = LocalDate.now();
         for (CompEdition edition : editionMapper.selectList(new LambdaQueryWrapper<CompEdition>()
-                .in(CompEdition::getStatus, "REGISTERING", "IN_PROGRESS"))) {
+                .in(CompEdition::getStatus, REGISTERING, IN_PROGRESS))) {
             long days = daysUntil(edition.getWorkEnd(), today);
-            if (!REMIND_DAYS.contains(days)) continue;
+            if (!BusinessPolicy.REGISTRATION_REMIND_DAYS.contains(days)) continue;
             List<CompTeam> teams = teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
                     .eq(CompTeam::getEditionId, edition.getId())
-                    .in(CompTeam::getStatus, "APPROVED", "RECOMMENDED"));
+                    .in(CompTeam::getStatus, APPROVED, RECOMMENDED));
             for (CompTeam team : teams) {
                 if (workMapper.selectCount(new LambdaQueryWrapper<CompWork>()
                         .eq(CompWork::getTeamId, team.getId())) > 0) continue;
@@ -154,12 +155,12 @@ public class ReminderService {
 
     private int remindPendingTeachers() {
         int count = 0;
-        LocalDateTime threshold = LocalDateTime.now().minusDays(1);
+        LocalDateTime threshold = LocalDateTime.now().minusDays(BusinessPolicy.TEACHER_REMIND_DAYS);
         for (CompTeam team : teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
-                .eq(CompTeam::getStatus, "PENDING_TEACHER")
+                .eq(CompTeam::getStatus, PENDING_TEACHER)
                 .and(wrapper -> wrapper.isNull(CompTeam::getStatusChangedAt)
                         .or().le(CompTeam::getStatusChangedAt, threshold)))) {
-            count += notifyOnce("PENDING_TEACHER", team.getId(), team.getTeacherId(),
+            count += notifyOnce(PENDING_TEACHER, team.getId(), team.getTeacherId(),
                     "指导邀请待确认",
                     "队伍“" + team.getTeamName() + "”等待你确认指导",
                     "REG");
@@ -169,13 +170,13 @@ public class ReminderService {
 
     private int remindPendingCollege() {
         int count = 0;
-        LocalDateTime threshold = LocalDateTime.now().minusDays(3);
+        LocalDateTime threshold = LocalDateTime.now().minusDays(BusinessPolicy.COLLEGE_REMIND_DAYS);
         for (CompTeam team : teamMapper.selectList(new LambdaQueryWrapper<CompTeam>()
-                .eq(CompTeam::getStatus, "PENDING_COLLEGE")
+                .eq(CompTeam::getStatus, PENDING_COLLEGE)
                 .and(wrapper -> wrapper.isNull(CompTeam::getStatusChangedAt)
                         .or().le(CompTeam::getStatusChangedAt, threshold)))) {
             for (CompUser admin : activeUsers("COLLEGE_ADMIN", team.getCollegeId())) {
-                count += notifyOnce("PENDING_COLLEGE", team.getId(), admin.getId(),
+                count += notifyOnce(PENDING_COLLEGE, team.getId(), admin.getId(),
                         "报名审核待处理",
                         "队伍“" + team.getTeamName() + "”已等待学院审核超过 3 天",
                         "REG");
@@ -186,9 +187,9 @@ public class ReminderService {
 
     private int remindPendingReviews() {
         int count = 0;
-        LocalDateTime threshold = LocalDateTime.now().minusDays(2);
+        LocalDateTime threshold = LocalDateTime.now().minusDays(BusinessPolicy.REVIEW_REMIND_DAYS);
         for (CompReviewTask task : reviewMapper.selectList(new LambdaQueryWrapper<CompReviewTask>()
-                .eq(CompReviewTask::getStatus, "PENDING")
+                .eq(CompReviewTask::getStatus, PENDING)
                 .and(wrapper -> wrapper.isNull(CompReviewTask::getCreateTime)
                         .or().le(CompReviewTask::getCreateTime, threshold)))) {
             CompTeam team = teamMapper.selectById(task.getTeamId());
@@ -202,14 +203,14 @@ public class ReminderService {
 
     private int remindPendingAwards() {
         int count = 0;
-        LocalDateTime threshold = LocalDateTime.now().minusDays(3);
+        LocalDateTime threshold = LocalDateTime.now().minusDays(BusinessPolicy.AWARD_REMIND_DAYS);
         for (CompAward award : awardMapper.selectList(new LambdaQueryWrapper<CompAward>()
-                .in(CompAward::getStatus, "PENDING_COLLEGE", "PENDING_SCHOOL")
+                .in(CompAward::getStatus, PENDING_COLLEGE, PENDING_SCHOOL)
                 .and(wrapper -> wrapper.isNull(CompAward::getStatusChangedAt)
                         .or().le(CompAward::getStatusChangedAt, threshold)))) {
             CompTeam team = teamMapper.selectById(award.getTeamId());
             if (team == null) continue;
-            String type = "PENDING_COLLEGE".equals(award.getStatus()) ? "COLLEGE_ADMIN" : "SCHOOL_ADMIN";
+            String type = PENDING_COLLEGE.equals(award.getStatus()) ? "COLLEGE_ADMIN" : "SCHOOL_ADMIN";
             Long collegeId = "COLLEGE_ADMIN".equals(type) ? team.getCollegeId() : null;
             for (CompUser admin : activeUsers(type, collegeId)) {
                 count += notifyOnce("PENDING_AWARD_" + award.getStatus(), award.getId(), admin.getId(),
@@ -223,12 +224,12 @@ public class ReminderService {
 
     private int remindPendingCredits() {
         int count = 0;
-        LocalDateTime threshold = LocalDateTime.now().minusDays(3);
+        LocalDateTime threshold = LocalDateTime.now().minusDays(BusinessPolicy.CREDIT_REMIND_DAYS);
         for (CompCreditApp credit : creditMapper.selectList(new LambdaQueryWrapper<CompCreditApp>()
-                .in(CompCreditApp::getStatus, "PENDING_COLLEGE", "PENDING_SCHOOL")
+                .in(CompCreditApp::getStatus, PENDING_COLLEGE, PENDING_SCHOOL)
                 .and(wrapper -> wrapper.isNull(CompCreditApp::getStatusChangedAt)
                         .or().le(CompCreditApp::getStatusChangedAt, threshold)))) {
-            if ("PENDING_COLLEGE".equals(credit.getStatus())) {
+            if (PENDING_COLLEGE.equals(credit.getStatus())) {
                 CompUser student = userMapper.selectById(credit.getUserId());
                 for (CompUser admin : activeUsers("COLLEGE_ADMIN",
                         student == null ? null : student.getCollegeId())) {
@@ -247,20 +248,20 @@ public class ReminderService {
 
     private int remindPendingFunds() {
         int count = 0;
-        LocalDateTime threshold = LocalDateTime.now().minusDays(2);
+        LocalDateTime threshold = LocalDateTime.now().minusDays(BusinessPolicy.FUND_REMIND_DAYS);
         for (CompFundApp fund : fundMapper.selectList(new LambdaQueryWrapper<CompFundApp>()
-                .in(CompFundApp::getStatus, "PENDING_TEACHER", "PENDING_COLLEGE", "PENDING_SCHOOL")
+                .in(CompFundApp::getStatus, PENDING_TEACHER, PENDING_COLLEGE, PENDING_SCHOOL)
                 .and(wrapper -> wrapper.isNull(CompFundApp::getStatusChangedAt)
                         .or().le(CompFundApp::getStatusChangedAt, threshold)))) {
             CompTeam team = teamMapper.selectById(fund.getTeamId());
             if (team == null) continue;
             List<CompUser> recipients = new ArrayList<>();
-            if ("PENDING_TEACHER".equals(fund.getStatus()) && team.getTeacherId() != null) {
+            if (PENDING_TEACHER.equals(fund.getStatus()) && team.getTeacherId() != null) {
                 CompUser teacher = userMapper.selectById(team.getTeacherId());
                 if (teacher != null) recipients.add(teacher);
-            } else if ("PENDING_COLLEGE".equals(fund.getStatus())) {
+            } else if (PENDING_COLLEGE.equals(fund.getStatus())) {
                 recipients.addAll(activeUsers("COLLEGE_ADMIN", team.getCollegeId()));
-            } else if ("PENDING_SCHOOL".equals(fund.getStatus())) {
+            } else if (PENDING_SCHOOL.equals(fund.getStatus())) {
                 recipients.addAll(activeUsers("SCHOOL_ADMIN", null));
             }
             for (CompUser recipient : recipients) {
@@ -334,7 +335,7 @@ public class ReminderService {
     private List<Long> acceptedMemberIds(Long teamId) {
         return memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
                         .eq(CompTeamMember::getTeamId, teamId)
-                        .eq(CompTeamMember::getStatus, "ACCEPTED"))
+                        .eq(CompTeamMember::getStatus, ACCEPTED))
                 .stream().map(CompTeamMember::getUserId).toList();
     }
 

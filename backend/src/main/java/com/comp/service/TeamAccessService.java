@@ -1,5 +1,7 @@
 package com.comp.service;
 
+import static com.comp.common.WorkflowCatalog.*;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.comp.common.UserContext;
 import com.comp.entity.CompFundApp;
@@ -43,7 +45,7 @@ public class TeamAccessService {
             return memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                     .eq(CompTeamMember::getTeamId, team.getId())
                     .eq(CompTeamMember::getUserId, userId)
-                    .eq(CompTeamMember::getStatus, "ACCEPTED")) > 0;
+                    .eq(CompTeamMember::getStatus, ACCEPTED)) > 0;
         }
         if (UserContext.is("TEACHER")) {
             return Objects.equals(team.getTeacherId(), userId);
@@ -52,7 +54,7 @@ public class TeamAccessService {
             return reviewTaskMapper.selectCount(new LambdaQueryWrapper<CompReviewTask>()
                     .eq(CompReviewTask::getTeamId, team.getId())
                     .eq(CompReviewTask::getExpertId, userId)
-                    .in(CompReviewTask::getStatus, "PENDING", "COMPLETED")) > 0;
+                    .in(CompReviewTask::getStatus, PENDING, COMPLETED)) > 0;
         }
         return false;
     }
@@ -69,7 +71,7 @@ public class TeamAccessService {
             return userId != null && memberMapper.selectCount(new LambdaQueryWrapper<CompTeamMember>()
                     .eq(CompTeamMember::getTeamId, team.getId())
                     .eq(CompTeamMember::getUserId, userId)
-                    .eq(CompTeamMember::getStatus, "ACCEPTED")) > 0;
+                    .eq(CompTeamMember::getStatus, ACCEPTED)) > 0;
         }
         return canView(team);
     }

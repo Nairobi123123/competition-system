@@ -26,11 +26,6 @@ public class StudentController {
         return studentService.myAwards();
     }
 
-    @GetMapping("/my-credits")
-    public Result<List<Map<String, Object>>> myCredits() {
-        return studentService.myCredits();
-    }
-
     @GetMapping("/credit-rules")
     public Result<List<CompCreditRule>> creditRules() {
         return studentService.creditRules();
@@ -41,13 +36,4 @@ public class StudentController {
         return studentService.contestDetail(id);
     }
 
-    @GetMapping("/my-registrations")
-    public Result<List<Map<String, Object>>> myRegistrations() {
-        return studentService.myRegistrations();
-    }
-
-    @PostMapping("/apply-credit")
-    public Result<?> applyCredit(@RequestBody Map<String, Object> body) {
-        return studentService.applyCredit(body);
-    }
 }
