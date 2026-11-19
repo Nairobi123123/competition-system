@@ -80,8 +80,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .tbl td { padding: 12px; border-bottom: 1px solid var(--line); }
 .tbl tr:last-child td { border-bottom: none; }
 .tbl td.row-act {
-  text-align: right;
+  text-align: left;
   white-space: nowrap;
+  min-width: 96px;
 }
 .tbl td.row-act .btn,
 .tbl td.row-act .el-button,
