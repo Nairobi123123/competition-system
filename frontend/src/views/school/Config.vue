@@ -1,26 +1,54 @@
 <template>
   <div>
     <div class="panel">
-      <h3>数据字典说明（当前为系统内置）</h3>
+      <h3>业务取值</h3>
+      <p class="panel-tip">
+        目录版本：{{ catalog.version || '加载中' }}。竞赛类别由系统管理员维护，其他业务值由系统固定。
+      </p>
+      <div class="value-grid">
+        <div v-for="group in catalog.dictionaryGroups || []" :key="group.code" class="value-card">
+          <b>{{ group.name }}</b>
+          <div class="value-options">
+            <span v-for="option in group.options" :key="option.value" class="badge st-info">{{ option.label }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-for="workflow in catalog.workflows || []" :key="workflow.key" class="panel">
+      <h3>{{ workflow.name }}</h3>
       <table class="tbl">
-        <thead><tr><th>字典编码</th><th>名称</th><th>取值</th></tr></thead>
+        <thead><tr><th>步骤</th><th>处理角色</th><th>操作</th><th>前置条件</th></tr></thead>
         <tbody>
-          <tr><td>comp_level</td><td>竞赛级别</td><td>国际级 / 国家级 / 省级 / 校级</td></tr>
-          <tr><td>comp_category</td><td>竞赛类别</td><td>创新创业 / 学科专业 / 科技学术 / 技能 / 文体艺术</td></tr>
-          <tr><td>team_type</td><td>参赛形式</td><td>个人赛 / 团队赛</td></tr>
-          <tr><td>award_level</td><td>获奖等级</td><td>特等奖 / 一等奖 / 二等奖 / 三等奖 / 优秀奖</td></tr>
-          <tr><td>audit_status</td><td>审核状态</td><td>待提交 / 审批中 / 通过 / 不通过</td></tr>
+        <tr v-for="step in workflow.steps" :key="step.order">
+          <td>{{ step.order }}</td>
+          <td><b>{{ step.actor }}</b></td>
+          <td>{{ step.action }}</td>
+          <td>{{ step.condition }}</td>
+        </tr>
         </tbody>
       </table>
     </div>
+
     <div class="panel">
-      <h3>审批流程说明（当前为固定状态机）</h3>
+      <h3>关键业务规则</h3>
+      <div class="rule-list">
+        <div v-for="rule in catalog.rules || []" :key="rule.key" class="rule-row">
+          <b>{{ rule.title }}</b>
+          <span>{{ rule.description }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>提醒阈值</h3>
+      <p class="panel-tip">这些是当前系统实际执行的提醒时间，不是可在线修改的审批时限。</p>
       <table class="tbl">
-        <thead><tr><th>流程</th><th>审批层级</th><th>办理时限</th></tr></thead>
+        <thead><tr><th>提醒类型</th><th>触发阈值</th></tr></thead>
         <tbody>
-          <tr><td>报名审核</td><td>指导教师 → 学院 → 学校复核 / 推荐</td><td>3 个工作日 / 节点（可配）</td></tr>
-          <tr><td>获奖核验</td><td>学院初核 → 学校复核</td><td>3 个工作日</td></tr>
-          <tr><td>学分认定</td><td>学院审核 → 教务处终审</td><td>5 个工作日</td></tr>
+        <tr v-for="rule in catalog.reminderRules || []" :key="rule.name">
+          <td>{{ rule.name }}</td><td>{{ rule.threshold }}</td>
+        </tr>
         </tbody>
       </table>
     </div>
@@ -28,4 +56,21 @@
 </template>
 
 <script setup>
+import { ref, onMounted } from 'vue'
+import api from '../../api'
+
+const catalog = ref({})
+onMounted(async () => {
+  const { data } = await api.get('/config/business-catalog')
+  catalog.value = data || {}
+})
 </script>
+
+<style scoped>
+.value-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-top:12px; }
+.value-card { padding:13px; border:1px solid var(--line); border-radius:9px; background:#fbfcfe; }
+.value-options { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px; }
+.rule-list { display:grid; gap:10px; margin-top:12px; }
+.rule-row { display:grid; gap:4px; padding:11px 13px; border:1px solid var(--line); border-radius:8px; background:#fbfcfe; }
+.rule-row span { color:var(--ink-2); font-size:13px; line-height:1.7; }
+</style>

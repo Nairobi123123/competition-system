@@ -14,6 +14,7 @@ $backendOut = Join-Path $tempRoot 'backend.log'
 $backendErr = Join-Path $tempRoot 'backend.err.log'
 $frontendOut = Join-Path $tempRoot 'frontend.log'
 $frontendErr = Join-Path $tempRoot 'frontend.err.log'
+$initSqlFile = Join-Path $tempRoot 'init.sql'
 $backendProcess = $null
 $frontendProcess = $null
 
@@ -45,8 +46,11 @@ try {
 
     $initSql = [IO.File]::ReadAllText((Join-Path $projectRoot 'sql\init.sql'))
     $initSql = $initSql.Replace('competition_system', $database)
-    $initSql | & $mysql -uroot "--password=$dbPassword" --default-character-set=utf8mb4
-    if ($LASTEXITCODE -ne 0) { throw 'Failed to initialize UI test database' }
+    [IO.File]::WriteAllText($initSqlFile, $initSql, [Text.UTF8Encoding]::new($false))
+    $mysqlProcess = Start-Process -FilePath $mysql `
+        -ArgumentList @('-uroot', "--password=$dbPassword", '--default-character-set=utf8mb4') `
+        -RedirectStandardInput $initSqlFile -WindowStyle Hidden -Wait -PassThru
+    if ($mysqlProcess.ExitCode -ne 0) { throw 'Failed to initialize UI test database' }
 
     Push-Location $backendDir
     try {

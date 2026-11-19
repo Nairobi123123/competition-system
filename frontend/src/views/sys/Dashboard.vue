@@ -19,7 +19,7 @@
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn btn-primary" @click="$router.push('/sys/org')">组织架构与账号</button>
         <button class="btn btn-primary" @click="$router.push('/sys/roles')">角色权限说明</button>
-        <button class="btn btn-primary" @click="$router.push('/sys/dict')">数据字典说明</button>
+        <button class="btn btn-primary" @click="$router.push('/sys/dict')">数据字典与类别</button>
         <button class="btn btn-primary" @click="$router.push('/sys/flow')">工作流说明</button>
         <button class="btn btn-ghost" @click="$router.push('/sys/logs')">操作日志</button>
       </div>

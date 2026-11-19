@@ -1,19 +1,45 @@
 <template>
   <div>
     <div class="panel">
-      <h3>审批流程说明（当前为固定状态机）</h3>
+      <h3>技术状态机（固定流程）</h3>
+      <p class="panel-tip">
+        只读目录版本：{{ catalog.version || '加载中' }}。审批顺序由后端状态机控制，页面不能修改状态或绕过前置条件。
+      </p>
       <table class="tbl">
-        <thead><tr><th>流程</th><th>审批层级</th><th>办理时限</th></tr></thead>
+        <thead><tr><th>业务实体</th><th>当前状态</th><th>下一状态</th><th>执行角色</th><th>前置条件</th></tr></thead>
         <tbody>
-          <tr><td>报名审核</td><td>指导教师 → 学院 → 学校复核 / 推荐</td><td>3 个工作日 / 节点（可配）</td></tr>
-          <tr><td>获奖核验</td><td>学院初核 → 学校复核</td><td>3 个工作日</td></tr>
-          <tr><td>学分认定</td><td>学院审核 → 教务处终审</td><td>5 个工作日</td></tr>
+        <tr v-for="(transition, index) in catalog.workflows || []" :key="index">
+          <td><code>{{ transition.entity }}</code></td>
+          <td><code>{{ transition.from }}</code></td>
+          <td><code>{{ transition.to }}</code></td>
+          <td>{{ transition.actor }}</td>
+          <td>{{ transition.condition }}</td>
+        </tr>
         </tbody>
       </table>
-      <p style="color:var(--ink-3);font-size:12.5px;margin-top:12px;">当前版本以简单状态机实现，节点与时限可配置化预留。</p>
+    </div>
+
+    <div class="panel">
+      <h3>提醒阈值</h3>
+      <table class="tbl">
+        <thead><tr><th>提醒类型</th><th>触发阈值</th></tr></thead>
+        <tbody>
+        <tr v-for="rule in catalog.reminderRules || []" :key="rule.name">
+          <td>{{ rule.name }}</td><td>{{ rule.threshold }}</td>
+        </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </template>
 
 <script setup>
+import { ref, onMounted } from 'vue'
+import api from '../../api'
+
+const catalog = ref({})
+onMounted(async () => {
+  const { data } = await api.get('/config/technical-catalog')
+  catalog.value = data || {}
+})
 </script>

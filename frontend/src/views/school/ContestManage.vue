@@ -39,7 +39,18 @@
             <el-option label="国家级" value="国家级" /><el-option label="省级" value="省级" /><el-option label="校级" value="校级" />
           </el-select>
         </el-form-item>
-        <el-form-item label="类别"><el-input v-model="form.category" placeholder="如 学科专业 / 创新创业" /></el-form-item>
+        <el-form-item label="类别" required>
+          <el-select v-model="form.category" style="width:100%" placeholder="请选择竞赛类别">
+            <el-option v-for="category in categories" :key="category.value"
+                       :label="category.label" :value="category.value" />
+            <el-option v-if="form.category && !categories.some(item => item.value === form.category)"
+                       :label="`${form.category}（已停用，请重新选择）`"
+                       :value="form.category" disabled />
+          </el-select>
+          <div style="font-size:12px;color:var(--ink-3);margin-top:4px">
+            类别由系统管理员在“数据字典说明”中统一维护。
+          </div>
+        </el-form-item>
         <el-form-item label="主办单位"><el-input v-model="form.organizer" /></el-form-item>
         <el-form-item label="简介"><el-input v-model="form.description" type="textarea" :rows="3" /></el-form-item>
         <el-form-item label="竞赛规则"><el-input v-model="form.rules" type="textarea" :rows="3"
@@ -47,7 +58,9 @@
       </el-form>
       <template #footer>
         <el-button @click="dialog=false">取消</el-button>
-        <el-button type="primary" @click="submit">{{ form.id ? '保存档案' : '保存并继续配置届次' }}</el-button>
+        <el-button type="primary" :disabled="categories.length === 0" @click="submit">
+          {{ form.id ? '保存档案' : '保存并继续配置届次' }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -118,6 +131,7 @@ import { useRouter } from 'vue-router'
 const router = useRouter()
 const list = ref([])
 const editions = ref([])
+const categories = ref([])
 const dialog = ref(false)
 const editionDialog = ref(false)
 const form = ref({
@@ -128,16 +142,20 @@ const edForm = ref({})
 
 onMounted(load)
 async function load() {
-  const [competitionResult, editionResult] = await Promise.all([
+  const [competitionResult, editionResult, catalogResult] = await Promise.all([
     api.get('/competition/all'),
-    api.get('/competition/editions-all')
+    api.get('/competition/editions-all'),
+    api.get('/config/business-catalog')
   ])
   list.value = competitionResult.data
   editions.value = editionResult.data || []
+  const categoryGroup = (catalogResult.data.dictionaryGroups || [])
+      .find(group => group.code === 'competition_category')
+  categories.value = categoryGroup?.options || []
 }
 function openCreate() {
   form.value = {
-    id: null, name: '', level: '校级', category: '',
+    id: null, name: '', level: '校级', category: categories.value[0]?.value || '',
     organizer: '', description: '', rules: ''
   }
   dialog.value = true
@@ -147,6 +165,7 @@ function manageEditions(competition) {
   router.push({ path: '/school/editions', query: { competitionId: competition.id } })
 }
 async function submit() {
+  if (!form.value.category) return ElMessage.warning('请选择竞赛类别')
   if (form.value.id) {
     await api.put('/competition', form.value)
     ElMessage.success('竞赛信息已保存')

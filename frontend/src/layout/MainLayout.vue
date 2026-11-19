@@ -141,7 +141,7 @@ const roleMap = {
       { path: '/sys/dashboard', label: '工作台', icon: '<path d="M3 12l9-9 9 9M5 10v10h14V10"/>' },
       { path: '/sys/org', label: '组织架构与账号', icon: '<path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 10h.01M15 10h.01M12 13h.01"/>' },
       { path: '/sys/roles', label: '角色权限说明', icon: '<path d="M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2M13 7a4 4 0 11-8 0 4 4 0 018 0zM21 21v-2a4 4 0 00-3-3.87M15 3.13a4 4 0 010 7.75"/>' },
-      { path: '/sys/dict', label: '数据字典说明', icon: '<path d="M4 6h16M4 12h16M4 18h10"/>' },
+      { path: '/sys/dict', label: '数据字典与类别', icon: '<path d="M4 6h16M4 12h16M4 18h10"/>' },
       { path: '/sys/flow', label: '工作流说明', icon: '<path d="M3 5h18M3 12h18M3 19h18M6 5v2M12 12v2M15 19v2"/>' },
       { path: '/sys/logs', label: '操作日志', icon: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>' },
     ]

@@ -83,6 +83,20 @@ for (const account of roles) {
       await page.goto('/college/register')
       await expect(page.getByText('学院报名审核')).toBeVisible()
     }
+    if (account.username === 's001') {
+      await page.goto('/school/config')
+      await expect(page.getByRole('heading', { name: '业务取值' })).toBeVisible()
+      await expect(page.getByText('报名、作品、评审与推荐')).toBeVisible()
+      await expect(page.getByText('每名学生累计已入账和审批中的学分不能超过 15 分。')).toBeVisible()
+      await expect(page.getByText('国际级', { exact: true })).toHaveCount(0)
+    }
+    if (account.username === 'admin') {
+      await page.goto('/sys/dict')
+      await expect(page.getByRole('heading', { name: '竞赛类别管理' })).toBeVisible()
+      await expect(page.getByText('team_status', { exact: true })).toBeVisible()
+      await page.goto('/sys/flow')
+      await expect(page.getByText('APPROVED', { exact: true }).first()).toBeVisible()
+    }
     if (account.username === '2023001') {
       await page.goto('/student/teams')
       await expect(page.getByRole('heading', { name: '我的队伍' })).toBeVisible()
@@ -118,6 +132,52 @@ test('学校管理员可区分竞赛档案与届次配置', async ({ page }) => 
   await expect(editionDialog).toContainText('作品截止')
   await expect(editionDialog).toContainText('人数范围')
   await expect(editionDialog).toContainText('赛事总预算')
+})
+
+test('系统管理员维护类别并在学校竞赛表单中同步', async ({ page }) => {
+  await page.goto('/login')
+  await page.locator('.test-account').filter({ hasText: 'admin' }).click()
+  await Promise.all([
+    page.waitForResponse(response =>
+      response.url().includes('/api/auth/login') && response.request().method() === 'POST'
+    ),
+    page.getByRole('button', { name: /登\s*录/ }).click()
+  ])
+
+  await page.goto('/sys/dict')
+  await page.getByRole('button', { name: '+ 新增类别' }).click()
+  const createDialog = page.locator('.el-dialog').filter({ hasText: '新增竞赛类别' })
+  await createDialog.locator('input').first().fill('艺术工坊')
+  await createDialog.getByRole('button', { name: '保存' }).click()
+  const categoryRow = page.locator('tr').filter({ hasText: '艺术工坊' }).first()
+  await expect(categoryRow).toBeVisible()
+
+  await categoryRow.getByRole('button', { name: '编辑' }).click()
+  const editDialog = page.locator('.el-dialog').filter({ hasText: '编辑竞赛类别' })
+  await editDialog.locator('input').first().fill('艺术工坊类')
+  await editDialog.getByRole('button', { name: '保存' }).click()
+  const renamedRow = page.locator('tr').filter({ hasText: '艺术工坊类' }).first()
+  await expect(renamedRow).toBeVisible()
+
+  await renamedRow.getByRole('button', { name: '停用' }).click()
+  await page.getByRole('button', { name: '确定' }).click()
+  await expect(renamedRow).toContainText('停用')
+
+  await page.getByRole('button', { name: '退出' }).click()
+  await page.locator('.test-account').filter({ hasText: 's001' }).click()
+  await Promise.all([
+    page.waitForResponse(response =>
+      response.url().includes('/api/auth/login') && response.request().method() === 'POST'
+    ),
+    page.getByRole('button', { name: /登\s*录/ }).click()
+  ])
+  await page.goto('/school/contests')
+  await page.getByRole('button', { name: '+ 新增竞赛' }).click()
+  const competitionDialog = page.locator('.el-dialog').filter({ hasText: '新增竞赛 · 第 1 步' })
+  await competitionDialog.locator('.el-form-item').filter({ hasText: '类别' }).locator('.el-select').click()
+  const dropdown = page.locator('.el-select-dropdown:visible')
+  await expect(dropdown).toContainText('学科专业')
+  await expect(dropdown).not.toContainText('艺术工坊类')
 })
 
 function escapeRegex(value) {
