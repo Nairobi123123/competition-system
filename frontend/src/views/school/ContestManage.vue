@@ -55,6 +55,24 @@
         <el-form-item label="简介"><el-input v-model="form.description" type="textarea" :rows="3" /></el-form-item>
         <el-form-item label="竞赛规则"><el-input v-model="form.rules" type="textarea" :rows="3"
                                           placeholder="可填写赛项说明；报名时间、人数、预算请在下一步的届次中设置" /></el-form-item>
+        <el-form-item label="竞赛附件">
+          <div style="width:100%">
+            <el-upload :auto-upload="false" :limit="1" :file-list="attachmentFiles"
+                       :on-change="onAttachmentChange" :on-remove="onAttachmentRemove">
+              <el-button size="small" type="primary" plain>
+                {{ form.attachmentPath ? '更换附件' : '选择附件' }}
+              </el-button>
+            </el-upload>
+            <div v-if="form.attachmentPath" style="margin-top:8px;font-size:12px;color:var(--ink-3)">
+              当前附件：{{ form.attachmentName || '竞赛附件' }}
+              <button class="btn btn-sm btn-ghost" style="margin-left:8px"
+                      @click="openProtectedFile(form.attachmentPath)">查看</button>
+            </div>
+            <div style="font-size:12px;color:var(--ink-3);margin-top:6px">
+              支持 PDF、Word、Excel、PPT、压缩包和图片，最大 50MB。
+            </div>
+          </div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialog=false">取消</el-button>
@@ -69,7 +87,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import api from '../../api'
+import api, { openProtectedFile } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 
@@ -78,9 +96,12 @@ const list = ref([])
 const editions = ref([])
 const categories = ref([])
 const dialog = ref(false)
+const attachmentFile = ref(null)
+const attachmentFiles = ref([])
 const form = ref({
   id: null, name: '', level: '校级', category: '',
-  organizer: '', description: '', rules: ''
+  organizer: '', description: '', rules: '',
+  attachmentName: null, attachmentPath: null
 })
 
 onMounted(load)
@@ -99,29 +120,69 @@ async function load() {
 function openCreate() {
   form.value = {
     id: null, name: '', level: '校级', category: categories.value[0]?.value || '',
-    organizer: '', description: '', rules: ''
+    organizer: '', description: '', rules: '',
+    attachmentName: null, attachmentPath: null
   }
+  attachmentFile.value = null
+  attachmentFiles.value = []
   dialog.value = true
 }
-function edit(c) { form.value = { ...c }; dialog.value = true }
+function edit(c) {
+  form.value = { ...c }
+  attachmentFile.value = null
+  attachmentFiles.value = []
+  dialog.value = true
+}
 function manageEditions(competition) {
   router.push({ path: '/school/editions', query: { competitionId: competition.id } })
 }
 async function submit() {
   if (!form.value.category) return ElMessage.warning('请选择竞赛类别')
+  const wasCreate = !form.value.id
+  let competitionId = form.value.id
   if (form.value.id) {
     await api.put('/competition', form.value)
-    ElMessage.success('竞赛信息已保存')
   } else {
     const { data } = await api.post('/competition', form.value)
+    competitionId = data.id
     form.value.id = data.id
-    dialog.value = false
-    router.push({ path: '/school/editions', query: { competitionId: data.id, create: '1' } })
-    ElMessage.success('竞赛档案已保存，请继续配置首个届次')
-    return
+  }
+  if (attachmentFile.value) {
+    const formData = new FormData()
+    formData.append('file', attachmentFile.value)
+    try {
+      const { data } = await api.post(`/competition/${competitionId}/attachment`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+      form.value.attachmentName = data.attachmentName
+      form.value.attachmentPath = data.attachmentPath
+    } catch (error) {
+      if (wasCreate) {
+        dialog.value = false
+        router.push({ path: '/school/editions', query: { competitionId, create: '1' } })
+        ElMessage.error('竞赛档案已保存，但附件上传失败，请编辑档案后重新上传')
+        return
+      }
+      throw error
+    }
   }
   dialog.value = false
+  if (wasCreate) {
+    router.push({ path: '/school/editions', query: { competitionId, create: '1' } })
+    ElMessage.success('竞赛档案已保存，请继续配置首个届次')
+    return
+  } else {
+    ElMessage.success('竞赛信息已保存')
+  }
   load()
+}
+function onAttachmentChange(file) {
+  attachmentFile.value = file.raw
+  attachmentFiles.value = [file]
+}
+function onAttachmentRemove() {
+  attachmentFile.value = null
+  attachmentFiles.value = []
 }
 function configureEdition(competition) {
   router.push({ path: '/school/editions', query: { competitionId: competition.id, create: '1' } })

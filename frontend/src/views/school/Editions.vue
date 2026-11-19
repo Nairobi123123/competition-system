@@ -232,10 +232,14 @@ function edCls(s) {
   return { REGISTERING: { text: '报名中', cls: 'st-pending' }, NOT_STARTED: { text: '未开始', cls: 'st-info' }, IN_PROGRESS: { text: '进行中', cls: 'st-pending' }, ENDED: { text: '已结束', cls: 'st-pass' } }[s] || { text: '状态更新中', cls: 'st-info' }
 }
 function openEdition() {
+  const year = String(new Date().getFullYear())
+  const competitionName = selectedCompetitionId.value
+    ? compName(selectedCompetitionId.value) : ''
   edForm.value = {
     competitionId: selectedCompetitionId.value,
-    year: String(new Date().getFullYear()),
-    editionName: '',
+    year,
+    editionName: competitionName && competitionName !== '竞赛信息待补全'
+      ? `${year}年${competitionName}` : '',
     status: 'REGISTERING',
     isTeam: 1,
     reviewExpertCount: 1,

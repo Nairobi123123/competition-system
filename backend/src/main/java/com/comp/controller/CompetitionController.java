@@ -6,7 +6,9 @@ import com.comp.entity.Competition;
 import com.comp.service.CompetitionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -40,6 +42,13 @@ public class CompetitionController {
     @PutMapping
     public Result<Competition> update(@RequestBody Competition competition) {
         return competitionService.update(competition);
+    }
+
+    @PostMapping("/{id}/attachment")
+    public Result<Competition> uploadAttachment(@PathVariable Long id,
+                                                @RequestParam("file") MultipartFile file)
+            throws IOException {
+        return competitionService.uploadAttachment(id, file);
     }
 
     @PostMapping("/{id}/publish")

@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -92,6 +93,9 @@ class FundServiceTest {
         existing.setStatus("REJECTED");
         existing.setTeamName("旧队伍名称");
         existing.setInvoicePath("/uploads/certificates/invoice.pdf");
+        existing.setAuditNote("已驳回");
+        existing.setBankName("旧银行");
+        existing.setBankAccount("6222000000000000");
         when(teamMapper.selectById(9L)).thenReturn(approvedTeam());
         when(memberMapper.selectCount(any())).thenReturn(1L);
         when(fundMapper.selectOne(any())).thenReturn(existing);
@@ -100,6 +104,9 @@ class FundServiceTest {
 
         assertEquals(200, result.getCode());
         assertEquals("PENDING_TEACHER", existing.getStatus());
+        assertNull(existing.getAuditNote());
+        assertNull(existing.getBankName());
+        assertNull(existing.getBankAccount());
         verify(fundMapper).updateById(existing);
         verify(fundMapper, never()).insert(any());
     }

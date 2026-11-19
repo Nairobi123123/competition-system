@@ -41,6 +41,19 @@
           <div class="row"><span class="k">竞赛级别</span><b>{{ detail.level }}</b></div>
           <div class="row"><span class="k">主办单位</span><b>{{ detail.organizer || '校内竞赛管理部门' }}</b></div>
         </div>
+        <div v-if="detail.rules" style="margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px">
+          <div style="font-weight:600;color:#16283C;margin-bottom:6px">竞赛规则</div>
+          <div style="font-size:13px;color:var(--ink-2);line-height:1.75;white-space:pre-wrap">{{ detail.rules }}</div>
+        </div>
+        <div v-if="detail.attachmentPath" style="margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <div>
+            <div style="font-weight:600;color:#16283C">竞赛附件</div>
+            <div style="font-size:12px;color:var(--ink-3)">{{ detail.attachmentName || '竞赛附件' }}</div>
+          </div>
+          <button class="btn btn-sm btn-teal" @click="openProtectedFile(detail.attachmentPath)">
+            查看 / 下载
+          </button>
+        </div>
         <h4 style="color:#16283C;margin:16px 0 10px;">赛事阶段</h4>
         <div v-for="edition in editions" :key="edition.id" class="tl-item">
           <div class="tl-dot" :class="{ done: edition.status === 'ENDED' }"></div>
@@ -66,7 +79,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import api from '../../api'
+import api, { openProtectedFile } from '../../api'
 import { fmtTime } from '../../utils/ui'
 
 const router = useRouter()

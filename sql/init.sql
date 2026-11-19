@@ -87,6 +87,8 @@ CREATE TABLE competition (
   organizer       VARCHAR(128) COMMENT '主办单位',
   description     TEXT COMMENT '竞赛简介',
   rules           TEXT COMMENT '竞赛规则',
+  attachment_name VARCHAR(255) COMMENT '竞赛附件原始文件名',
+  attachment_path VARCHAR(512) COMMENT '竞赛附件受保护存储路径',
   status          VARCHAR(16) DEFAULT 'DRAFT' COMMENT 'DRAFT/PUBLISHED/CLOSED',
   create_by       BIGINT,
   create_time      DATETIME DEFAULT CURRENT_TIMESTAMP

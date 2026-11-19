@@ -11,6 +11,7 @@ import com.comp.entity.CompTeam;
 import com.comp.entity.CompUser;
 import com.comp.entity.CompWork;
 import com.comp.entity.CompWorkVersion;
+import com.comp.entity.Competition;
 import com.comp.mapper.CompAwardMapper;
 import com.comp.mapper.CompCreditAppMapper;
 import com.comp.mapper.CompFundAppMapper;
@@ -18,6 +19,7 @@ import com.comp.mapper.CompTeamMapper;
 import com.comp.mapper.CompUserMapper;
 import com.comp.mapper.CompWorkMapper;
 import com.comp.mapper.CompWorkVersionMapper;
+import com.comp.mapper.CompetitionMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -43,6 +45,7 @@ public class FileAccessService {
     private final CompCreditAppMapper creditMapper;
     private final CompTeamMapper teamMapper;
     private final CompUserMapper userMapper;
+    private final CompetitionMapper competitionMapper;
     private final TeamAccessService teamAccessService;
 
     @Value("${upload.dir}")
@@ -98,6 +101,13 @@ public class FileAccessService {
                     .last("limit 1"));
         }
         if (credit != null) return canAccessExternalCredit(credit);
+
+        Competition competition = competitionMapper.selectOne(new LambdaQueryWrapper<Competition>()
+                .eq(Competition::getAttachmentPath, requestPath)
+                .last("limit 1"));
+        if (competition != null) {
+            return UserContext.is("SCHOOL_ADMIN") || PUBLISHED.equals(competition.getStatus());
+        }
         return false;
     }
 

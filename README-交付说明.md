@@ -65,6 +65,7 @@ mysql -u root -p < sql/migrations/2026-11-18_credit_external_fields.sql
 mysql -u root -p < sql/migrations/2026-11-18_integrity_constraints.sql
 mysql -u root -p < sql/migrations/2026-11-18_org_student_import.sql
 mysql -u root -p < sql/migrations/2026-11-19_competition_categories.sql
+mysql -u root -p < sql/migrations/2026-11-19_competition_attachments.sql
 ```
 
 ## 启动前端
@@ -112,6 +113,7 @@ npm run build
 - 经费支付当前为模拟支付：财务人员人工标记 `PAID`，不调用银行接口。
 - 学校名称、学院和专业可由系统管理员在线维护，不需要修改 SQL。
 - 竞赛类别可由系统管理员在线新增、改名、启停和排序，不需要修改 SQL；历史“学科”“科创”会迁移为“学科专业”“创新创业”。
+- 竞赛档案支持上传一个 PDF、Office 文档、压缩包或图片附件，学生可在已发布竞赛详情页查看和下载。
 - 学生账号支持 XLSX/CSV 批量导入，导入时设置本批次统一初始密码，学生首次登录必须改密。
 - 不应将本地日志、上传附件、`.idea`、`node_modules` 或 `target` 放入交付包。
 

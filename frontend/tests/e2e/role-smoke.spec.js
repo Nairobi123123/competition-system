@@ -184,9 +184,38 @@ test('系统管理员维护类别并在学校竞赛表单中同步', async ({ pa
   await page.keyboard.press('Escape')
   await competitionDialog.locator('.el-form-item').filter({ hasText: '名称' })
       .locator('input').fill('类别同步测试竞赛')
+  await competitionDialog.locator('input[type="file"]').setInputFiles({
+    name: '竞赛规则.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4')
+  })
   await competitionDialog.getByRole('button', { name: '保存并继续配置届次' }).click()
   await expect(page).toHaveURL(/\/school\/editions\?competitionId=\d+&create=1$/)
-  await expect(page.locator('.el-dialog').filter({ hasText: '新建/编辑届次' })).toBeVisible()
+  const editionDialog = page.locator('.el-dialog').filter({ hasText: '新建/编辑届次' })
+  await expect(editionDialog).toBeVisible()
+  const [editionSaveResponse] = await Promise.all([
+    page.waitForResponse(response =>
+      response.url().includes('/api/competition/edition') && response.request().method() === 'POST'
+    ),
+    editionDialog.getByRole('button', { name: '保存并开放报名' }).click()
+  ])
+  expect(editionSaveResponse.status()).toBe(200)
+  const editionSaveBody = await editionSaveResponse.json()
+  expect(editionSaveBody.code, JSON.stringify(editionSaveBody)).toBe(200)
+  await expect(editionDialog).not.toBeVisible()
+
+  await page.getByRole('button', { name: '退出' }).click()
+  await page.locator('.test-account').filter({ hasText: '2023001' }).click()
+  await Promise.all([
+    page.waitForResponse(response =>
+      response.url().includes('/api/auth/login') && response.request().method() === 'POST'
+    ),
+    page.getByRole('button', { name: /登\s*录/ }).click()
+  ])
+  await page.goto('/student/contests')
+  await page.locator('.cc-title').filter({ hasText: '类别同步测试竞赛' }).click()
+  await expect(page.getByText('竞赛附件', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '查看 / 下载' })).toBeVisible()
 })
 
 function escapeRegex(value) {

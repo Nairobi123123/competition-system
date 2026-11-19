@@ -24,9 +24,15 @@ import com.comp.mapper.CompTeamMemberMapper;
 import com.comp.mapper.CompUserMapper;
 import com.comp.mapper.CompetitionMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -35,6 +41,13 @@ import java.util.*;
 public class CompetitionService {
 
     private static final Set<String> COMPETITION_LEVELS = Set.of("国家级", "省级", "校级");
+    private static final Set<String> ATTACHMENT_EXTENSIONS = Set.of(
+            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+            "zip", "rar", "7z", "txt", "png", "jpg", "jpeg"
+    );
+
+    @Value("${upload.dir}")
+    private String uploadDir;
 
     private final CompetitionMapper competitionMapper;
     private final CompEditionMapper editionMapper;
@@ -129,6 +142,37 @@ public class CompetitionService {
         competitionMapper.updateById(competition);
         workflowService.record("修改竞赛", "COMPETITION", competition.getId(),
                 "修改竞赛：" + competition.getName());
+        return Result.ok(competition);
+    }
+
+    @Transactional
+    public Result<Competition> uploadAttachment(Long id, MultipartFile file) throws IOException {
+        if (!UserContext.is("SCHOOL_ADMIN")) {
+            return Result.fail("仅学校管理员可以上传竞赛附件");
+        }
+        Competition competition = competitionMapper.selectById(id);
+        if (competition == null) return Result.fail("竞赛不存在");
+        if (file == null || file.isEmpty()) return Result.fail("请选择竞赛附件");
+        if (file.getSize() > 50L * 1024 * 1024) return Result.fail("竞赛附件不能超过 50 MB");
+
+        String original = file.getOriginalFilename() == null ? "竞赛附件"
+                : Paths.get(file.getOriginalFilename()).getFileName().toString();
+        int dot = original.lastIndexOf('.');
+        String extension = dot < 0 ? "" : original.substring(dot + 1).toLowerCase(Locale.ROOT);
+        if (!ATTACHMENT_EXTENSIONS.contains(extension)) {
+            return Result.fail("附件格式不支持，请上传文档、压缩包、PDF 或图片");
+        }
+
+        Path directory = Paths.get(uploadDir, "competitions").toAbsolutePath().normalize();
+        Files.createDirectories(directory);
+        String storedName = UUID.randomUUID() + "." + extension;
+        file.transferTo(directory.resolve(storedName).toFile());
+
+        competition.setAttachmentName(original);
+        competition.setAttachmentPath("/uploads/competitions/" + storedName);
+        competitionMapper.updateById(competition);
+        workflowService.record("上传竞赛附件", "COMPETITION", id,
+                "上传附件：" + original);
         return Result.ok(competition);
     }
 
@@ -341,6 +385,8 @@ public class CompetitionService {
         row.put("organizer", competition.getOrganizer());
         row.put("description", competition.getDescription());
         row.put("rules", competition.getRules());
+        row.put("attachmentName", competition.getAttachmentName());
+        row.put("attachmentPath", competition.getAttachmentPath());
         row.put("status", competition.getStatus());
         return row;
     }

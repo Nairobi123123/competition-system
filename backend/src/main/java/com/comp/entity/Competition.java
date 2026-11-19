@@ -17,6 +17,8 @@ public class Competition {
     private String organizer;
     private String description;
     private String rules;
+    private String attachmentName;
+    private String attachmentPath;
     private String status;
     private Long createBy;
     private LocalDateTime createTime;

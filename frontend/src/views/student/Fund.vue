@@ -35,9 +35,8 @@
           <!-- 状态列 -->
           <td>
             <div style="display: flex; flex-direction: column; gap: 4px;">
-              <span class="badge" :class="fundStatus(f.status).cls">{{ fundStatus(f.status).text }}</span>
-              <!-- 🔥 显示打回原因 -->
-              <span v-if="f.auditNote && f.auditNote.includes('打回')" style="font-size:12px; color:#F56C6C;">
+              <span class="badge" :class="displayFundStatus(f).cls">{{ displayFundStatus(f).text }}</span>
+              <span v-if="f.auditNote" style="font-size:12px; color:#F56C6C;">
                 {{ f.auditNote }}
               </span>
             </div>
@@ -48,7 +47,9 @@
             <div v-if="f.bankAccount">
               <div style="font-size:12px">{{ f.bankName }}</div>
               <div style="font-size:12px;color:#666">{{ f.bankAccount }}</div>
+              <div style="font-size:12px;color:var(--ok);margin-top:2px">已提交，待打款</div>
             </div>
+            <span v-else-if="f.status === 'APPROVED' && isBankInfoRejected(f)" style="color:#F56C6C">账户被退回</span>
             <span v-else-if="f.status === 'APPROVED'" style="color:#F56C6C">待填写</span>
             <span v-else style="color:#ccc">-</span>
           </td>
@@ -57,13 +58,14 @@
           <td class="row-act">
             <!-- 🔥 核心修复：支持被打回后重新填写 -->
             <button
-                v-if="f.status === 'APPROVED' && (!f.bankAccount || (f.auditNote && f.auditNote.includes('打回')))"
+                v-if="f.status === 'APPROVED' && (!f.bankAccount || isBankInfoRejected(f))"
                 class="btn btn-sm btn-teal"
                 @click="openBank(f)"
             >
               {{ f.bankAccount ? '重新填写' : '填写账户' }}
             </button>
-            <span v-else-if="f.status === 'APPROVED' && f.bankAccount && (!f.auditNote || !f.auditNote.includes('打回'))" style="font-size:12px;color:var(--ok)">已提交</span>
+            <button v-else-if="f.status === 'REJECTED'" class="btn btn-sm btn-primary"
+                    @click="reapply(f)">重新申请</button>
             <span v-else style="font-size:12px;color:#ccc">-</span>
           </td>
           <td>{{ fmtTime(f.createTime) }}</td>
@@ -161,6 +163,34 @@ async function load() {
 function openApply() {
   form.value = { teamId: null, fundType: '报名费', amount: 100, description: '', invoicePath: '' }
   dialog.value = true
+}
+
+function reapply(fund) {
+  const team = myTeams.value.find(item => item.id === fund.teamId)
+  if (!team) return ElMessage.warning('原队伍当前不在可报销状态，请选择其他队伍')
+  form.value = {
+    teamId: fund.teamId,
+    fundType: fund.fundType,
+    amount: Number(fund.amount),
+    description: fund.description,
+    invoicePath: fund.invoicePath
+  }
+  dialog.value = true
+}
+
+function isBankInfoRejected(fund) {
+  return fund.status === 'APPROVED' && fund.auditNote?.includes('打回')
+}
+
+function displayFundStatus(fund) {
+  if (isBankInfoRejected(fund)) return { text: '打款账户被退回', cls: 'st-reject' }
+  if (fund.status === 'APPROVED' && !fund.bankAccount) {
+    return { text: '已终审，待填写账户', cls: 'st-pending' }
+  }
+  if (fund.status === 'APPROVED' && fund.bankAccount) {
+    return { text: '待财务打款', cls: 'st-pass' }
+  }
+  return fundStatus(fund.status)
 }
 
 async function onInvoiceChange(file) {

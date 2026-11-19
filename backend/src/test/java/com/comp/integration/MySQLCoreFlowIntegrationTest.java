@@ -729,8 +729,22 @@ class MySQLCoreFlowIntegrationTest {
         ));
         assertSuccess(createdCompetition);
         long competitionId = createdCompetition.path("data").path("id").asLong();
+        JsonNode attachment = uploadWork(
+                "/api/competition/" + competitionId + "/attachment",
+                school, "competition-rules.pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8));
+        assertSuccess(attachment);
+        String attachmentPath = attachment.path("data").path("attachmentPath").asText();
+        assertEquals("competition-rules.pdf", attachment.path("data").path("attachmentName").asText());
         assertEquals(404, getJson("/api/student/contest/" + competitionId, student)
                 .path("code").asInt());
+        assertSuccess(postJson("/api/competition/" + competitionId + "/publish?status=PUBLISHED",
+                school, Map.of()));
+        JsonNode publishedCompetition = getJson("/api/student/contest/" + competitionId, student);
+        assertSuccess(publishedCompetition);
+        assertEquals(attachmentPath,
+                publishedCompetition.path("data").path("contest").path("attachmentPath").asText());
+        assertEquals(HttpStatus.OK,
+                exchangeBytes("/api/file?path=" + attachmentPath, student).getStatusCode());
 
         assertSuccess(putJson("/api/sys/competition-categories/" + categoryId, systemAdmin,
                 Map.of("name", "艺术实践类", "sortOrder", 60)));
