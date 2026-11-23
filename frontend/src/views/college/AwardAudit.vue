@@ -2,7 +2,7 @@
   <div>
     <div class="panel">
       <h3>获奖证书学院初核</h3>
-      <p class="panel-tip">学校登记获奖后进入本环节。学院核验队伍、奖项和证书，通过后提交学校复核。</p>
+      <p class="panel-tip">学校登记获奖后进入本环节。学院核验队伍、奖项和证书，通过后获奖立即认定。</p>
 
       <el-empty v-if="list.length === 0" description="暂无待初核的获奖记录" />
       <table v-else class="tbl">
@@ -89,7 +89,7 @@ async function audit(row, pass) {
   }
 
   await api.post(`/award/${row.id}/audit-college`, { pass: String(pass), note })
-  ElMessage.success(pass ? '已通过，进入学校复核' : '已驳回')
+  ElMessage.success(pass ? '核验通过，获奖已认定' : '已驳回')
   load()
 }
 </script>

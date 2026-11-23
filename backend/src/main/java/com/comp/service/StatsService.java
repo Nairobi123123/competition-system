@@ -126,8 +126,6 @@ public class StatsService {
                 new LambdaQueryWrapper<CompTeam>().eq(CompTeam::getStatus, RECOMMENDED));
         long approvedAwards = awardMapper.selectCount(
                 new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, APPROVED));
-        long pendingAwardSchool = awardMapper.selectCount(
-                new LambdaQueryWrapper<CompAward>().eq(CompAward::getStatus, PENDING_SCHOOL));
         long pendingCreditSchool = creditMapper.selectCount(
                 new LambdaQueryWrapper<CompCreditApp>().eq(CompCreditApp::getStatus, PENDING_SCHOOL));
         long pendingFundSchool = fundMapper.selectCount(
@@ -161,7 +159,6 @@ public class StatsService {
         result.put("pendingReviewAssignment", pendingReviewAssignment);
         result.put("inReviewTeams", inReviewTeams);
         result.put("waitingWorkTeams", waitingWorkTeams);
-        result.put("pendingAwardSchool", pendingAwardSchool);
         result.put("pendingCreditSchool", pendingCreditSchool);
         result.put("pendingFundSchool", pendingFundSchool);
         result.put("pendingFundPayment", pendingFundPayment);

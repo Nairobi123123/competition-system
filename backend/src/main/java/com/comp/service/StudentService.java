@@ -76,6 +76,7 @@ public class StudentService {
             row.put("awardRank", award.getAwardRank());
             row.put("teamId", award.getTeamId());
             row.put("status", award.getStatus());
+            row.put("certificatePath", award.getCertificatePath());
             row.put("createTime", award.getCreateTime());
             row.put("creditApplied", creditMapper.selectCount(new LambdaQueryWrapper<CompCreditApp>()
                     .eq(CompCreditApp::getAwardId, award.getId())

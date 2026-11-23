@@ -57,7 +57,6 @@ public final class WorkflowCatalog {
             status("REVIEW", COMPLETED, "已完成评分", ""),
             status("REVIEW", VOIDED, "已作废", ""),
             status("AWARD", PENDING_COLLEGE, "待学院核验", ""),
-            status("AWARD", PENDING_SCHOOL, "待学校复核", ""),
             status("AWARD", APPROVED, "已核验", ""),
             status("AWARD", REJECTED, "已驳回", ""),
             status("CREDIT", PENDING_COLLEGE, "待学院审核", ""),

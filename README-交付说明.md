@@ -66,6 +66,7 @@ mysql -u root -p < sql/migrations/2026-11-18_integrity_constraints.sql
 mysql -u root -p < sql/migrations/2026-11-18_org_student_import.sql
 mysql -u root -p < sql/migrations/2026-11-19_competition_categories.sql
 mysql -u root -p < sql/migrations/2026-11-19_competition_attachments.sql
+mysql -u root -p < sql/migrations/2026-11-23_simplify_award_flow.sql
 ```
 
 ## 启动前端
@@ -111,6 +112,7 @@ npm run build
 - 作品、证书和发票必须通过鉴权文件接口访问，不再公开映射 `/uploads/**`。
 - 测试账号快捷填充只在开发服务器显示，生产构建不包含种子账号；自动登录调试页已删除。
 - 经费支付当前为模拟支付：财务人员人工标记 `PAID`，不调用银行接口。
+- 获奖登记后由学院核验证书，核验通过即认定，不再经过重复的学校终审。
 - 学校名称、学院和专业可由系统管理员在线维护，不需要修改 SQL。
 - 竞赛类别可由系统管理员在线新增、改名、启停和排序，不需要修改 SQL；历史“学科”“科创”会迁移为“学科专业”“创新创业”。
 - 竞赛档案支持上传一个 PDF、Office 文档、压缩包或图片附件，学生可在已发布竞赛详情页查看和下载。

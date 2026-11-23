@@ -158,8 +158,8 @@ public class AwardService {
         if (existing == null) awardMapper.insert(award);
         else awardMapper.updateById(award);
 
-        workflowService.notify(team.getLeaderId(), "获奖信息已登记",
-                "队伍“" + team.getTeamName() + "”的获奖信息已提交学院核验。", "AWARD", award.getId());
+        notifyTeamMembers(team, "获奖信息已登记",
+                "队伍“" + team.getTeamName() + "”的获奖信息已提交学院核验。", award.getId());
         workflowService.notifyRole("COLLEGE_ADMIN", team.getCollegeId(), "获奖信息待学院核验",
                 "队伍“" + team.getTeamName() + "”的获奖信息等待学院核验",
                 "AWARD", award.getId());
@@ -194,66 +194,35 @@ public class AwardService {
         boolean pass = "true".equals(body.get("pass"));
         String note = stringValue(body.get("note"));
         if (!pass && note.isBlank()) return Result.fail("请填写学院驳回原因");
-        award.setStatus(pass ? PENDING_SCHOOL : REJECTED);
+        award.setStatus(pass ? APPROVED : REJECTED);
         award.setStatusChangedAt(LocalDateTime.now());
         award.setCollegeAuditBy(UserContext.userId());
-        award.setAuditNote(note);
+        award.setAuditNote(pass && note.isBlank() ? "学院核验通过，获奖已认定" : note);
         awardMapper.updateById(award);
-        workflowService.notify(team.getLeaderId(), pass ? "获奖初核通过" : "获奖初核被驳回",
-                pass ? "获奖信息已进入学校复核" : "请补充或更正获奖材料", "AWARD", award.getId());
+        notifyTeamMembers(team, pass ? "获奖认定通过" : "获奖核验被驳回",
+                pass
+                        ? "队伍“" + team.getTeamName() + "”的获奖已通过学院核验，可前往学分认定页面发起申请。"
+                        : "队伍“" + team.getTeamName() + "”的获奖核验被驳回，原因：" + note,
+                award.getId());
         if (pass) {
-            workflowService.notifyRole("SCHOOL_ADMIN", null, "获奖信息待校级复核",
-                    "队伍“" + team.getTeamName() + "”的获奖信息已通过学院核验，等待学校复核",
-                    "AWARD", award.getId());
+            if (team.getTeacherId() != null) {
+                workflowService.notify(team.getTeacherId(), "指导成果认定通过",
+                        "您指导的【" + team.getTeamName() + "】获奖已通过学院核验。",
+                        "AWARD", award.getId());
+            }
         }
-        workflowService.record(pass ? "获奖学院初核通过" : "获奖学院初核驳回", "AWARD", id,
-                pass ? "学院核验证书通过" : "学院核验证书未通过");
+        workflowService.record(pass ? "获奖学院核验通过" : "获奖学院核验驳回", "AWARD", id,
+                pass ? "学院核验证书通过，获奖直接认定" : "学院核验证书未通过");
         return Result.ok();
     }
 
-    public Result<PageResult<Map<String, Object>>> pendingSchoolPage(int page, int size) {
-        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以复核获奖");
-        Page<CompAward> paging = new Page<>(Math.max(1, page), Math.max(1, Math.min(size, 100)));
-        awardMapper.selectPage(paging, new LambdaQueryWrapper<CompAward>()
-                .eq(CompAward::getStatus, PENDING_SCHOOL)
-                .orderByDesc(CompAward::getId));
-        return Result.ok(PageResult.of(withTeamInfo(paging.getRecords()), paging));
-    }
-
-    @Transactional
-    public Result<?> auditSchool(Long id, Map<String, String> body) {
-        if (!UserContext.is("SCHOOL_ADMIN")) return Result.fail("仅学校管理员可以复核获奖");
-        CompAward award = awardMapper.selectByIdForUpdate(id);
-        if (award == null) return Result.fail("获奖记录不存在");
-        if (!PENDING_SCHOOL.equals(award.getStatus())) return Result.fail("该获奖记录当前不在学校复核环节");
-
-        boolean pass = "true".equals(body.get("pass"));
-        String note = stringValue(body.get("note"));
-        if (!pass && note.isBlank()) return Result.fail("请填写学校驳回原因");
-        award.setStatus(pass ? APPROVED : REJECTED);
-        award.setStatusChangedAt(LocalDateTime.now());
-        award.setSchoolAuditBy(UserContext.userId());
-        award.setAuditNote(note);
-        awardMapper.updateById(award);
-
-        CompTeam team = teamMapper.selectById(award.getTeamId());
-        if (team != null) {
-            if (pass) {
-                workflowService.notify(team.getLeaderId(), "获奖认定通过",
-                        "恭喜！您的获奖已被学校认定，可前往学分认定页面发起申请。", "AWARD", award.getId());
-                if (team.getTeacherId() != null) {
-                    workflowService.notify(team.getTeacherId(), "指导成果认定通过",
-                            "您指导的【" + team.getTeamName() + "】获奖已被学校认定。", "AWARD", award.getId());
-                }
-            } else {
-                workflowService.notify(team.getLeaderId(), "获奖认定被驳回",
-                        "驳回原因：" + note, "AWARD", award.getId());
-            }
+    private void notifyTeamMembers(CompTeam team, String title, String content, Long awardId) {
+        List<CompTeamMember> members = memberMapper.selectList(new LambdaQueryWrapper<CompTeamMember>()
+                .eq(CompTeamMember::getTeamId, team.getId())
+                .eq(CompTeamMember::getStatus, ACCEPTED));
+        for (CompTeamMember member : members) {
+            workflowService.notify(member.getUserId(), title, content, "AWARD", awardId);
         }
-
-        workflowService.record(pass ? "获奖校级认定通过" : "获奖校级认定驳回", "AWARD", id,
-                pass ? "学校认定通过，学生可申请学分" : "学校认定未通过");
-        return Result.ok("认定成功，学生可申请学分");
     }
 
     private List<Map<String, Object>> withTeamInfo(List<CompAward> awards) {

@@ -5,6 +5,8 @@ import com.comp.common.UserContext;
 import com.comp.entity.CompAward;
 import com.comp.entity.CompReviewTask;
 import com.comp.entity.CompTeam;
+import com.comp.entity.CompTeamMember;
+import com.comp.entity.CompUser;
 import com.comp.mapper.CompAwardMapper;
 import com.comp.mapper.CompCreditAppMapper;
 import com.comp.mapper.CompCreditRuleMapper;
@@ -28,6 +30,8 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -81,6 +85,7 @@ class AwardServiceTest {
         completed.setScore(new BigDecimal("90"));
         when(reviewTaskMapper.selectList(any())).thenReturn(List.of(completed));
         when(awardMapper.selectOne(any())).thenReturn(null);
+        when(memberMapper.selectList(any())).thenReturn(acceptedMembers());
 
         Result<CompAward> result = service.create(award);
         ArgumentCaptor<CompAward> captor = ArgumentCaptor.forClass(CompAward.class);
@@ -88,24 +93,53 @@ class AwardServiceTest {
 
         assertEquals(200, result.getCode());
         assertEquals("PENDING_COLLEGE", captor.getValue().getStatus());
+        verify(workflowService).notify(eq(1L), eq("获奖信息已登记"), anyString(), eq("AWARD"), any());
+        verify(workflowService).notify(eq(2L), eq("获奖信息已登记"), anyString(), eq("AWARD"), any());
         verify(creditAppMapper, never()).insert(any());
     }
 
     @Test
-    void schoolReviewDoesNotIssueCreditsAutomatically() {
-        loginSchoolAdmin();
-        CompAward award = new CompAward();
-        award.setId(5L);
-        award.setTeamId(9L);
-        award.setStatus("PENDING_SCHOOL");
-        when(awardMapper.selectByIdForUpdate(5L)).thenReturn(award);
-        when(teamMapper.selectById(9L)).thenReturn(approvedTeam());
+    void collegeApprovalDirectlyCompletesAwardAndNotifiesEveryAcceptedMember() {
+        loginCollegeAdmin();
+        CompAward award = pendingCollegeAward();
 
-        Result<?> result = service.auditSchool(5L, Map.of("pass", "true", "note", "证书真实"));
+        Result<?> result = service.auditCollege(5L, Map.of("pass", "true", "note", "证书真实"));
 
         assertEquals(200, result.getCode());
         assertEquals("APPROVED", award.getStatus());
+        assertEquals("证书真实", award.getAuditNote());
+        verify(workflowService).notify(eq(1L), eq("获奖认定通过"), anyString(), eq("AWARD"), eq(5L));
+        verify(workflowService).notify(eq(2L), eq("获奖认定通过"), anyString(), eq("AWARD"), eq(5L));
+        verify(workflowService).notify(eq(10L), eq("指导成果认定通过"), anyString(), eq("AWARD"), eq(5L));
+        verify(workflowService, never()).notifyRole(eq("SCHOOL_ADMIN"), any(), anyString(), anyString(), anyString(), any());
         verify(creditAppMapper, never()).insert(any());
+    }
+
+    @Test
+    void collegeRejectionReturnsAwardForCorrectionAndNotifiesEveryAcceptedMember() {
+        loginCollegeAdmin();
+        CompAward award = pendingCollegeAward();
+
+        Result<?> result = service.auditCollege(5L, Map.of("pass", "false", "note", "证书不清晰"));
+
+        assertEquals(200, result.getCode());
+        assertEquals("REJECTED", award.getStatus());
+        assertEquals("证书不清晰", award.getAuditNote());
+        verify(workflowService).notify(eq(1L), eq("获奖核验被驳回"), anyString(), eq("AWARD"), eq(5L));
+        verify(workflowService).notify(eq(2L), eq("获奖核验被驳回"), anyString(), eq("AWARD"), eq(5L));
+        verify(workflowService, never()).notify(eq(10L), anyString(), anyString(), anyString(), any());
+    }
+
+    private CompAward pendingCollegeAward() {
+        CompAward award = new CompAward();
+        award.setId(5L);
+        award.setTeamId(9L);
+        award.setStatus("PENDING_COLLEGE");
+        when(awardMapper.selectByIdForUpdate(5L)).thenReturn(award);
+        when(teamMapper.selectById(9L)).thenReturn(approvedTeam());
+        when(userMapper.selectById(20L)).thenReturn(collegeAdmin());
+        when(memberMapper.selectList(any())).thenReturn(acceptedMembers());
+        return award;
     }
 
     private CompTeam approvedTeam() {
@@ -128,5 +162,29 @@ class AwardServiceTest {
 
     private void loginSchoolAdmin() {
         UserContext.set(new UserContext.LoginUser(30L, "s001", "测试管理员", "SCHOOL_ADMIN", null));
+    }
+
+    private void loginCollegeAdmin() {
+        UserContext.set(new UserContext.LoginUser(20L, "c001", "学院管理员", "COLLEGE_ADMIN", null));
+    }
+
+    private CompUser collegeAdmin() {
+        CompUser user = new CompUser();
+        user.setId(20L);
+        user.setCollegeId(1L);
+        user.setUserType("COLLEGE_ADMIN");
+        return user;
+    }
+
+    private List<CompTeamMember> acceptedMembers() {
+        return List.of(acceptedMember(1L), acceptedMember(2L));
+    }
+
+    private CompTeamMember acceptedMember(Long userId) {
+        CompTeamMember member = new CompTeamMember();
+        member.setTeamId(9L);
+        member.setUserId(userId);
+        member.setStatus("ACCEPTED");
+        return member;
     }
 }

@@ -45,16 +45,4 @@ public class AwardController {
     public Result<?> auditCollege(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return awardService.auditCollege(id, body);
     }
-
-    @GetMapping("/pending-school/page")
-    public Result<PageResult<Map<String, Object>>> pendingSchoolPage(
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return awardService.pendingSchoolPage(page, size);
-    }
-
-    @PostMapping("/{id}/audit-school")
-    public Result<?> auditSchool(@PathVariable Long id, @RequestBody Map<String, String> body) {
-        return awardService.auditSchool(id, body);
-    }
 }

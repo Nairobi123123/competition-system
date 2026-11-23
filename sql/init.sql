@@ -265,7 +265,7 @@ CREATE TABLE comp_award (
   award_rank      VARCHAR(16) COMMENT '特等奖/一等奖/二等奖/三等奖',
   certificate_path VARCHAR(512) COMMENT '证书扫描件',
   status          VARCHAR(16) DEFAULT 'PENDING_COLLEGE'
-                  COMMENT 'PENDING_COLLEGE院级初核/PENDING_SCHOOL学校复核/APPROVED已认定/REJECTED已驳回',
+                  COMMENT 'PENDING_COLLEGE院级核验/APPROVED已认定/REJECTED已驳回',
   college_audit_by BIGINT,
   school_audit_by   BIGINT,
   audit_note      VARCHAR(255),

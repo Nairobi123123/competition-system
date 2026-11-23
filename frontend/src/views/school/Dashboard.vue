@@ -75,14 +75,13 @@ import { fmtTime } from '../../utils/ui'
 const stats = ref({
   totalTeams: 0, approvedTeams: 0, pendingSchool: 0,
   pendingReviewAssignment: 0, inReviewTeams: 0, waitingWorkTeams: 0,
-  awards: 0, approvedCredits: 0, pendingAwardSchool: 0,
+  awards: 0, approvedCredits: 0,
   pendingCreditSchool: 0, pendingFundSchool: 0, pendingFundPayment: 0
 })
 const reminderLogs = ref([])
 const todoItems = computed(() => [
   { label: '作品待分配评审', count: Number(stats.value.pendingReviewAssignment || 0), path: '/school/register?tab=assign' },
   { label: '评审完成待校级推荐', count: Number(stats.value.pendingSchool || 0), path: '/school/register?tab=recommend' },
-  { label: '获奖信息待校级复核', count: Number(stats.value.pendingAwardSchool || 0), path: '/school/award' },
   { label: '学分申请待学校终审', count: Number(stats.value.pendingCreditSchool || 0), path: '/school/credit' },
   { label: '经费申请待学校终审', count: Number(stats.value.pendingFundSchool || 0), path: '/school/fund' },
   { label: '已审批经费待打款', count: Number(stats.value.pendingFundPayment || 0), path: '/school/fund-pay' }

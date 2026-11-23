@@ -126,12 +126,11 @@ public class ConfigCatalogService {
                         step(7, "评审专家", "独立评分并填写意见", "任务已分配且作品仍处于评审阶段"),
                         step(8, "学校管理员", "完成校级推荐", "全部必需专家均已完成评分"),
                         step(9, "学校管理员", "登记获奖信息", "队伍已被学校推荐"),
-                        step(10, "学院与学校", "完成获奖核验与复核", "获奖证书和等级符合要求")
+                        step(10, "学院管理员", "完成获奖核验", "获奖证书和等级符合要求")
                 )),
                 workflow("award", "获奖登记与核验", List.of(
                         step(1, "学校管理员", "登记获奖并上传证书", "队伍已获得校级推荐"),
-                        step(2, "学院管理员", "核验获奖信息", "证书和获奖等级真实有效"),
-                        step(3, "学校管理员", "完成校级复核", "学院核验通过")
+                        step(2, "学院管理员", "核验获奖信息", "证书和获奖等级真实有效")
                 )),
                 workflow("credit", "学分认定", List.of(
                         step(1, "学生", "基于已核验获奖发起申请", "获奖状态为已核验"),
@@ -164,10 +163,8 @@ public class ConfigCatalogService {
         rows.add(transition("TEAM", REJECTED, PENDING_TEACHER, "学生队长", "修改并重新提交报名"));
         rows.add(transition("REVIEW", PENDING, COMPLETED, "评审专家", "提交 0 至 100 分评分和评审意见"));
         rows.add(transition("REVIEW", PENDING, VOIDED, "系统", "报名修改或下游状态撤销时作废旧评审"));
-        rows.add(transition("AWARD", PENDING_COLLEGE, PENDING_SCHOOL, "学院管理员", "证书及获奖信息核验通过"));
+        rows.add(transition("AWARD", PENDING_COLLEGE, APPROVED, "学院管理员", "证书及获奖信息核验通过"));
         rows.add(transition("AWARD", PENDING_COLLEGE, REJECTED, "学院管理员", "核验不通过"));
-        rows.add(transition("AWARD", PENDING_SCHOOL, APPROVED, "学校管理员", "学校复核通过"));
-        rows.add(transition("AWARD", PENDING_SCHOOL, REJECTED, "学校管理员", "复核不通过"));
         rows.add(transition("CREDIT", PENDING_COLLEGE, PENDING_SCHOOL, "学院管理员", "学院审核通过"));
         rows.add(transition("CREDIT", PENDING_COLLEGE, REJECTED, "学院管理员", "学院审核驳回"));
         rows.add(transition("CREDIT", PENDING_SCHOOL, APPROVED, "学校管理员", "学校终审通过且未超过 15 学分"));

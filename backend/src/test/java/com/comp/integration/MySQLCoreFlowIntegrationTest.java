@@ -300,21 +300,48 @@ class MySQLCoreFlowIntegrationTest {
         assertEquals(90.0,
                 expertDetail.path("data").path("review").path("score").asDouble(), 0.001);
 
+        JsonNode awardCertificate = uploadWork(
+                "/api/award/certificate",
+                school,
+                "integration-award.pdf",
+                "%PDF-1.4".getBytes(StandardCharsets.UTF_8)
+        );
+        assertSuccess(awardCertificate);
+        String awardCertificatePath = awardCertificate.path("data").path("path").asText();
         JsonNode award = postJson("/api/award", school, Map.of(
                 "teamId", teamId,
                 "awardLevel", "国家级一等奖",
                 "awardRank", "一等奖",
-                "certificatePath", "/uploads/certificates/integration-award.pdf"
+                "certificatePath", awardCertificatePath
         ));
         assertSuccess(award);
         long awardId = award.path("data").path("id").asLong();
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", student1).path("data").path("records"),
+                "获奖信息已登记"));
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", student2).path("data").path("records"),
+                "获奖信息已登记"));
         assertTrue(containsMessage(
                 getJson("/api/message/my/page?page=1&size=50", college).path("data").path("records"),
                 "获奖信息待学院核验"));
         assertSuccess(postJson("/api/award/" + awardId + "/audit-college", college,
                 Map.of("pass", "true", "note", "学院核验")));
-        assertSuccess(postJson("/api/award/" + awardId + "/audit-school", school,
-                Map.of("pass", "true", "note", "学校复核")));
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", student1).path("data").path("records"),
+                "获奖认定通过"));
+        assertTrue(containsMessage(
+                getJson("/api/message/my/page?page=1&size=50", student2).path("data").path("records"),
+                "获奖认定通过"));
+
+        JsonNode myAwards = getJson("/api/student/my-awards", student1);
+        JsonNode approvedAward = findAward(myAwards.path("data"), awardId);
+        assertEquals("APPROVED", approvedAward.path("status").asText());
+        assertEquals(awardCertificatePath, approvedAward.path("certificatePath").asText());
+        assertEquals(HttpStatus.OK,
+                exchangeBytes("/api/file?path=" + awardCertificatePath, student1).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+                exchangeBytes("/api/file?path=" + awardCertificatePath, student3).getStatusCode());
 
         JsonNode credit = postJson("/api/credit/apply", student1, Map.of("awardId", awardId));
         assertSuccess(credit);
@@ -762,6 +789,29 @@ class MySQLCoreFlowIntegrationTest {
         assertTrue(disabledCategory.path("msg").asText().contains("已停用"));
     }
 
+    @Test
+    void legacyPendingSchoolAwardsAreApprovedByMigration() throws Exception {
+        long teamId = insertPendingCollegeTeam(
+                "历史获奖迁移-" + UUID.randomUUID().toString().substring(0, 8), 1L, 1L);
+        executeSql("INSERT INTO comp_award(edition_id, team_id, award_level, award_rank, "
+                + "certificate_path, status, audit_note) VALUES(2, " + teamId
+                + ", '国家级一等奖', '一等奖', '/uploads/certificates/legacy.pdf', "
+                + "'PENDING_SCHOOL', '学院核验通过')");
+        long awardId = Long.parseLong(queryString(
+                "SELECT id FROM comp_award WHERE team_id = " + teamId));
+
+        runMigration("2026-11-23_simplify_award_flow.sql");
+
+        assertEquals("APPROVED", queryString(
+                "SELECT status FROM comp_award WHERE id = " + awardId));
+        assertTrue(queryString("SELECT audit_note FROM comp_award WHERE id = " + awardId)
+                .contains("历史待学校复核记录已按新流程认定为已核验"));
+
+        runMigration("2026-11-23_simplify_award_flow.sql");
+        assertEquals("1", queryString(
+                "SELECT COUNT(*) FROM comp_award WHERE id = " + awardId + " AND status = 'APPROVED'"));
+    }
+
     private String login(String username) throws Exception {
         JsonNode response = postJson("/api/auth/login", null,
                 Map.of("username", username, "password", "1234"));
@@ -901,6 +951,13 @@ class MySQLCoreFlowIntegrationTest {
         return objectMapper.createObjectNode();
     }
 
+    private JsonNode findAward(JsonNode rows, long awardId) {
+        for (JsonNode row : rows) {
+            if (row.path("id").asLong() == awardId) return row;
+        }
+        return objectMapper.createObjectNode();
+    }
+
     private boolean containsNotice(JsonNode notices, String title) {
         for (JsonNode notice : notices) {
             if (title.equals(notice.path("title").asText())) return true;
@@ -1001,5 +1058,22 @@ class MySQLCoreFlowIntegrationTest {
             result.next();
             return result.getLong(1);
         }
+    }
+
+    private String queryString(String sql) throws Exception {
+        try (Connection connection = DriverManager.getConnection(databaseUrl(), DB_USER, DB_PASSWORD);
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(sql)) {
+            assertTrue(result.next());
+            return result.getString(1);
+        }
+    }
+
+    private void runMigration(String fileName) throws Exception {
+        String sql = Files.readString(
+                Path.of("../sql/migrations", fileName).toAbsolutePath().normalize(),
+                StandardCharsets.UTF_8
+        );
+        executeSql(sql);
     }
 }

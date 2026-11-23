@@ -205,14 +205,12 @@ public class ReminderService {
         int count = 0;
         LocalDateTime threshold = LocalDateTime.now().minusDays(BusinessPolicy.AWARD_REMIND_DAYS);
         for (CompAward award : awardMapper.selectList(new LambdaQueryWrapper<CompAward>()
-                .in(CompAward::getStatus, PENDING_COLLEGE, PENDING_SCHOOL)
+                .eq(CompAward::getStatus, PENDING_COLLEGE)
                 .and(wrapper -> wrapper.isNull(CompAward::getStatusChangedAt)
                         .or().le(CompAward::getStatusChangedAt, threshold)))) {
             CompTeam team = teamMapper.selectById(award.getTeamId());
             if (team == null) continue;
-            String type = PENDING_COLLEGE.equals(award.getStatus()) ? "COLLEGE_ADMIN" : "SCHOOL_ADMIN";
-            Long collegeId = "COLLEGE_ADMIN".equals(type) ? team.getCollegeId() : null;
-            for (CompUser admin : activeUsers(type, collegeId)) {
+            for (CompUser admin : activeUsers("COLLEGE_ADMIN", team.getCollegeId())) {
                 count += notifyOnce("PENDING_AWARD_" + award.getStatus(), award.getId(), admin.getId(),
                         "获奖核验待处理",
                         "队伍“" + team.getTeamName() + "”的获奖信息等待审核",

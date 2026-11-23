@@ -23,7 +23,7 @@ const roles = [
     role: '学校管理员',
     username: 's001',
     home: '/school/dashboard',
-    paths: ['/school/contests', '/school/editions', '/school/register', '/school/award', '/school/credit', '/school/messages', '/school/stats']
+    paths: ['/school/contests', '/school/editions', '/school/register', '/school/credit', '/school/messages', '/school/stats']
   },
   {
     role: '评审专家',
@@ -74,6 +74,7 @@ for (const account of roles) {
       await page.goto('/school/dashboard')
       await expect(page.getByRole('heading', { name: '我的待办' })).toBeVisible()
       await expect(page.getByText('截止与待办提醒')).toBeVisible()
+      await expect(page.getByText('获奖复核', { exact: true })).toHaveCount(0)
       await expect(page.getByRole('button', { name: '立即执行提醒' })).toBeVisible()
       await page.goto('/school/register')
       await page.getByText('分配记录', { exact: true }).click()
@@ -138,6 +139,10 @@ test('学校管理员可区分竞赛档案与届次配置', async ({ page }) => 
 })
 
 test('系统管理员维护类别并在学校竞赛表单中同步', async ({ page }) => {
+  const suffix = Date.now().toString().slice(-6)
+  const categoryName = `艺术工坊${suffix}`
+  const renamedCategory = `艺术工坊类${suffix}`
+  const competitionName = `类别同步测试竞赛${suffix}`
   await page.goto('/login')
   await page.locator('.test-account').filter({ hasText: 'admin' }).click()
   await Promise.all([
@@ -150,16 +155,16 @@ test('系统管理员维护类别并在学校竞赛表单中同步', async ({ pa
   await page.goto('/sys/dict')
   await page.getByRole('button', { name: '+ 新增类别' }).click()
   const createDialog = page.locator('.el-dialog').filter({ hasText: '新增竞赛类别' })
-  await createDialog.locator('input').first().fill('艺术工坊')
+  await createDialog.locator('input').first().fill(categoryName)
   await createDialog.getByRole('button', { name: '保存' }).click()
-  const categoryRow = page.locator('tr').filter({ hasText: '艺术工坊' }).first()
+  const categoryRow = page.locator('tr').filter({ hasText: categoryName }).first()
   await expect(categoryRow).toBeVisible()
 
   await categoryRow.getByRole('button', { name: '编辑' }).click()
   const editDialog = page.locator('.el-dialog').filter({ hasText: '编辑竞赛类别' })
-  await editDialog.locator('input').first().fill('艺术工坊类')
+  await editDialog.locator('input').first().fill(renamedCategory)
   await editDialog.getByRole('button', { name: '保存' }).click()
-  const renamedRow = page.locator('tr').filter({ hasText: '艺术工坊类' }).first()
+  const renamedRow = page.locator('tr').filter({ hasText: renamedCategory }).first()
   await expect(renamedRow).toBeVisible()
 
   await renamedRow.getByRole('button', { name: '停用' }).click()
@@ -179,11 +184,11 @@ test('系统管理员维护类别并在学校竞赛表单中同步', async ({ pa
   const competitionDialog = page.locator('.el-dialog').filter({ hasText: '新增竞赛 · 第 1 步' })
   await competitionDialog.locator('.el-form-item').filter({ hasText: '类别' }).locator('.el-select').click()
   const dropdown = page.locator('.el-select-dropdown:visible')
-  await expect(dropdown).toContainText('学科专业')
-  await expect(dropdown).not.toContainText('艺术工坊类')
+  await expect(dropdown.locator('.el-select-dropdown__item').first()).toBeVisible()
+  await expect(dropdown).not.toContainText(renamedCategory)
   await page.keyboard.press('Escape')
   await competitionDialog.locator('.el-form-item').filter({ hasText: '名称' })
-      .locator('input').fill('类别同步测试竞赛')
+      .locator('input').fill(competitionName)
   await competitionDialog.locator('input[type="file"]').setInputFiles({
     name: '竞赛规则.pdf',
     mimeType: 'application/pdf',
@@ -213,7 +218,7 @@ test('系统管理员维护类别并在学校竞赛表单中同步', async ({ pa
     page.getByRole('button', { name: /登\s*录/ }).click()
   ])
   await page.goto('/student/contests')
-  await page.locator('.cc-title').filter({ hasText: '类别同步测试竞赛' }).click()
+  await page.locator('.cc-title').filter({ hasText: competitionName }).click()
   await expect(page.getByText('竞赛附件', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '查看 / 下载' })).toBeVisible()
 })

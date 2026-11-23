@@ -142,7 +142,7 @@
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; flex-wrap: wrap; gap: 12px;">
           <div>
             <h3>专家评分汇总与获奖登记</h3>
-            <p class="panel-tip" style="margin: 0;">学校管理员结合排名和官方结果登记获奖。登记后进入学院初核、学校复核，学分由学生另行申请。</p>
+            <p class="panel-tip" style="margin: 0;">学校管理员结合排名和官方结果登记获奖。登记后由学院核验证书，核验通过即认定，学分由学生另行申请。</p>
           </div>
 
           <!-- 级联筛选区 -->

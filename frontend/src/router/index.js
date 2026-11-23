@@ -39,7 +39,6 @@ const routes = [
       { path: 'school/contests', meta: { title: '竞赛库维护' }, component: () => import('../views/school/ContestManage.vue') },
       { path: 'school/editions', meta: { title: '届次与通知' }, component: () => import('../views/school/Editions.vue') },
       { path: 'school/register', meta: { title: '校级审核' }, component: () => import('../views/school/RegisterReview.vue') },
-      { path: 'school/award', meta: { title: '获奖复核' }, component: () => import('../views/school/AwardReview.vue') },
       { path: 'school/credit', meta: { title: '学分终审' }, component: () => import('../views/school/CreditFinal.vue') },
       { path: 'school/fund', meta: { title: '经费终审' }, component: () => import('../views/school/FundAudit.vue') },
       { path: 'school/fund-pay', meta: { title: '财务打款结算' }, component: () => import('../views/school/FundPay.vue') },
