@@ -76,7 +76,7 @@ npm ci
 npm run dev
 ```
 
-默认地址：`http://localhost:5173`
+默认地址：`http://localhost:5174`
 
 生产构建：
 
@@ -117,7 +117,7 @@ npm run build
 - 学生账号支持 XLSX/CSV 批量导入，导入时设置本批次统一初始密码，学生首次登录必须改密。
 - 不应将本地日志、上传附件、`.idea`、`node_modules` 或 `target` 放入交付包。
 
-完整修复记录见 `docs/安全与一致性修复说明-2026-11-18.md`。
+业务流程和功能规则见 `docs/报名组队流程说明.md`、`docs/多专家评审说明.md` 等文档。
 
 ## 测试
 
@@ -136,5 +136,3 @@ $env:RUN_MYSQL_INTEGRATION_TESTS = 'true'
 $env:TEST_DB_PASSWORD = '123456'
 mvn -q -Dtest=MySQLCoreFlowIntegrationTest test
 ```
-
-完整说明见 `docs/测试运行说明.md`。
