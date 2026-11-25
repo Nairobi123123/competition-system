@@ -29,6 +29,12 @@ SOURCE sql/init.sql;
 
 注意：`sql/init.sql` 会删除并重建 `competition_system` 数据库。已有数据时不要执行。
 
+正式服务器不要执行 `init.sql`，应使用不含测试账号和演示数据的：
+
+```text
+sql/production-schema.sql
+```
+
 ## 启动后端
 
 ```powershell
@@ -67,6 +73,7 @@ mysql -u root -p < sql/migrations/2026-11-18_org_student_import.sql
 mysql -u root -p < sql/migrations/2026-11-19_competition_categories.sql
 mysql -u root -p < sql/migrations/2026-11-19_competition_attachments.sql
 mysql -u root -p < sql/migrations/2026-11-23_simplify_award_flow.sql
+mysql -u root -p < sql/migrations/2026-11-25_remove_default_password.sql
 ```
 
 ## 启动前端
@@ -85,7 +92,11 @@ npm run dev
 npm run build
 ```
 
-构建结果位于 `frontend/dist`。生产部署时应使用 Nginx 等静态服务器，并将 `/api` 和 `/uploads` 代理到后端 `8080`。
+构建结果位于 `frontend/dist`。生产部署时应使用 Nginx 提供静态文件，并只将 `/api` 代理到后端 `8080`；上传目录不直接暴露。
+
+完整的 Ubuntu、MySQL、systemd、Nginx、HTTPS 和备份步骤见
+`deploy/README-部署指南.md`。发布包可通过
+`scripts/package-release.ps1` 生成。
 
 ## 测试账号
 
@@ -109,6 +120,7 @@ npm run build
 - 连续 5 次登录失败会锁定该账号与来源 IP 组合 15 分钟。
 - 管理员新建或重置账号时会生成一次性临时密码，不再统一重置为 `1234`。
 - 生产环境使用 `SPRING_PROFILES_ACTIVE=prod`，并必须提供 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`JWT_SECRET`、`UPLOAD_DIR`、`CORS_ALLOWED_ORIGINS`；缺少任何一项都会拒绝启动。
+- 后端健康检查地址为 `/api/health`，无需登录。
 - 作品、证书和发票必须通过鉴权文件接口访问，不再公开映射 `/uploads/**`。
 - 测试账号快捷填充只在开发服务器显示，生产构建不包含种子账号；自动登录调试页已删除。
 - 经费支付当前为模拟支付：财务人员人工标记 `PAID`，不调用银行接口。

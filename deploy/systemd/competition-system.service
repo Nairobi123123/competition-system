@@ -1,0 +1,25 @@
+[Unit]
+Description=Competition System Backend
+After=network-online.target mysql.service
+Wants=network-online.target mysql.service
+
+[Service]
+Type=simple
+User=competition
+Group=competition
+WorkingDirectory=/opt/competition-system/app
+EnvironmentFile=/etc/competition-system/competition.env
+ExecStart=/usr/bin/java -Xms256m -Xmx1024m -XX:MaxMetaspaceSize=256m -Duser.timezone=Asia/Shanghai -jar /opt/competition-system/app/competition-system.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+TimeoutStopSec=30
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/competition-system /var/log/competition-system
+
+[Install]
+WantedBy=multi-user.target

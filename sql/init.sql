@@ -53,7 +53,7 @@ CREATE TABLE comp_competition_category (
 CREATE TABLE comp_user (
   id          BIGINT PRIMARY KEY AUTO_INCREMENT,
   username    VARCHAR(64) NOT NULL UNIQUE COMMENT '登录账号(学号/工号)',
-  password    VARCHAR(128) NOT NULL DEFAULT '123456' COMMENT '密码(BCrypt)',
+  password    VARCHAR(128) NOT NULL COMMENT '密码(BCrypt)',
   real_name   VARCHAR(32) NOT NULL COMMENT '真实姓名',
   college_id  BIGINT COMMENT '所属学院(教师/学生)',
   major_id    BIGINT COMMENT '所属专业ID(学生)',
