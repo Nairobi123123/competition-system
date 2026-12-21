@@ -1,0 +1,28 @@
+# 后端镜像：Maven 构建 + JRE 17 运行
+# 构建上下文为项目根目录（与 docker-compose.yml 同级）
+
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /build
+
+# 先复制 pom.xml 预热依赖缓存
+COPY backend/pom.xml backend/pom.xml
+RUN mvn -q -f backend/pom.xml -B dependency:go-offline
+
+COPY backend/src backend/src
+RUN mvn -q -f backend/pom.xml -B -DskipTests package
+
+FROM eclipse-temurin:17-jre-jammy
+WORKDIR /app
+
+ENV TZ=Asia/Shanghai
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /build/backend/target/competition-system-1.0.0.jar /app/app.jar
+
+RUN mkdir -p /var/lib/competition-system/uploads /var/log/competition-system
+
+EXPOSE 8080
+
+ENTRYPOINT ["java", "-Dfile.encoding=UTF-8", "-jar", "/app/app.jar"]
